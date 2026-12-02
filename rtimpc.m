@@ -25,9 +25,9 @@ classdef rtimpc < handle
 % Usage:
 %   obj = rtimpc(nx, nu, ny, Ts, N);
 %   obj.Model.StateFcn     = @(x,u) ...;        % dx/dt (or x+ if IsContinuousTime = false)
-%   obj.Jacobian.StateFcn  = @(x,u) ...;        % [A, B] = d(StateFcn)/d(x,u)
+%   obj.Jacobian.StateFcn  = @(x,u) ...;        % [A, B] = d(StateFcn)/d(x,u) (optional)
 %   obj.Model.OutputFcn    = @(x,u) ...;        % y   (default: y = x)
-%   obj.Jacobian.OutputFcn = @(x,u) ...;        % [C, D] = d(OutputFcn)/d(x,u)
+%   obj.Jacobian.OutputFcn = @(x,u) ...;        % [C, D] = d(OutputFcn)/d(x,u) (optional)
 %   obj.Weights.Qy = ...; obj.Weights.Qyf = ...; obj.Weights.R = ...;
 %   obj.Constraints.InputMin = ...; obj.Constraints.InputMax = ...;
 %   [u, info] = obj.step(x, ref);                % ref: ny x N (nodes 1..N) or ny x 1
@@ -55,13 +55,14 @@ classdef rtimpc < handle
             'IsContinuousTime', true, ...
             'StateFcnReturnsJacobian', false)  % true: [f, A, B] = StateFcn(x,u) (one call, no separate Jacobian.StateFcn -- avoids recomputing f)
 
+        % First derivatives (optional, else finite differences)
         Jacobian = struct( ...
             'StateFcn',  [], ...          % @(x,u) [A, B] (continuous or discrete, matching the model)
             'OutputFcn', [], ...          % @(x,u) [C, D] (D may be omitted -> 0)
-            'TerminalOutputFcn', [], ...  % @(x) C_N = dy_N/dx; empty -> central differences
-            'PathConstraintFcn', [], ...  % @(x,u) [Cg, Dg] = dg/d(x,u); empty -> central differences
-            'TerminalConstraintFcn', [], ... % @(x) dgN/dx; empty -> central differences
-            'InitialConstraintFcn', [])   % @(x,u) [C0, D0] = dg0/d(x,u); empty -> central differences
+            'TerminalOutputFcn', [], ...  % @(x) C_N = dy_N/dx
+            'PathConstraintFcn', [], ...  % @(x,u) [Cg, Dg] = dg/d(x,u)
+            'TerminalConstraintFcn', [], ... % @(x) dgN/dx
+            'InitialConstraintFcn', [])   % @(x,u) [C0, D0] = dg0/d(x,u)
 
         % Second derivatives (optional): H = sum_k w_k * (Hessian of output k), in [x; u]
         Hessian = struct( ...
@@ -77,9 +78,9 @@ classdef rtimpc < handle
             'R',   [], ...                % nu x nu input weight
             'InputLinear', [], ...        % nu x 1 or nu x N linear input cost g_i'u_i per sample (e.g. fuel; empty -> none)
             'RateR', [], ...              % nu x nu (or nu x nu x N, per change i = 0..N-1) weight on input changes u_i - u_{i-1} (empty -> none)
-            'StageCostFcn', [], ...       % optional @(x_i, u_i, ref_i) [l, grad, Hess] (in [x_i; u_i]) added at nodes 0..N-1, x the interval length (ref_i: ref column i+1, as InputReference's for u_i)
+            'StageCostFcn', [], ...       % optional @(x_i, u_i, ref_i) [l, grad, Hess] (in [x_i; u_i]; grad, Hess optional) added at nodes 0..N-1, x the interval length (ref_i: ref column i+1, as InputReference's for u_i)
             'StageCostVectorised', false, ... % true: StageCostFcn takes all nodes at once, @(X, U, Ref) (columns i = nodes 0..M-1), returning l 1 x M, grad (nx+nu) x M, Hess (nx+nu) x (nx+nu) x M (as IntervalFcn)
-            'TerminalCostFcn', [])        % optional @(xN, u_last, ref_N) [V, grad, Hess] added at node N (grad, Hess in x_N, or in [x_N; u_last])
+            'TerminalCostFcn', [])        % optional @(xN, u_last, ref_N) [V, grad, Hess] added at node N (grad, Hess optional; in x_N, or in [x_N; u_last])
 
         % Constraints: bounds may be +-Inf, and empty means unbounded. A penalty weight of Inf makes its bound hard.
         Constraints = struct( ...
@@ -183,6 +184,7 @@ classdef rtimpc < handle
         GridNow = []              % shooting grid and cost points of the step in progress
         PlanTimes = []            % node times of the current plan [fine samples from now]
         HasDCache = []            % output_has_D result for the current Jacobian.OutputFcn
+        CostOutputsCache = []     % how many outputs each cost function returns
         GeneralConstraintsNow = [] % the QP's general constraints of the step in progress: output bounds and path, terminal and initial constraints (general_constraints_setup)
         ConstraintsNow = []       % Constraints with the step's bound overrides (step_constraints)
         BarrierNow = 0            % Optimisation.BarrierHomotopy: the barrier weight of the solve in progress (0: the OCP itself)
@@ -580,8 +582,13 @@ classdef rtimpc < handle
                 if stage   % l(x_i, u_i) at nodes 0..M-1, x the interval length (QP objective is J/2)
                     ix = 1:nx;  iu = nx+1:nx+nu;  nz = nx + nu;
                     vec = obj.Weights.StageCostVectorised;
+                    sf = obj.Weights.StageCostFcn;
+                    if vec, kc = obj.cost_outputs(sf, @() ucall(sf, 3, obj.node_ps(1:M), Xb(:,1:M), Ub(:,1:M), ref(:,1:M)));
+                    else,   kc = obj.cost_outputs(sf, @() ucall(sf, 3, obj.node_p(1), Xb(:,1), Ub(:,1), ref(:,1)));
+                    end
+                    vec = vec && kc == 3;
                     if vec   % all nodes in one call
-                        [L, Gs, Hs] = ucall(obj.Weights.StageCostFcn, 3, obj.node_ps(1:M), Xb(:,1:M), Ub(:,1:M), ref(:,1:M));
+                        [L, Gs, Hs] = ucall(sf, 3, obj.node_ps(1:M), Xb(:,1:M), Ub(:,1:M), ref(:,1:M));
                         if numel(L) ~= M || ~isequal(size(Gs), [nz, M]) || numel(Hs) ~= nz * nz * M
                             error('rtimpc:StageCostFcn', 'With StageCostVectorised, Weights.StageCostFcn must return l 1 x M, the gradients (nx + nu = %d) x M and the Hessians %d x %d x M (M = %d).', nz, nz, nz, M)
                         end
@@ -591,8 +598,7 @@ classdef rtimpc < handle
                         if vec
                             l = L(i);  g = Gs(:,i);  H = Hs(:,:,i);
                         else
-                            [l, g, H] = ucall(obj.Weights.StageCostFcn, 3, obj.node_p(i), Xb(:,i), Ub(:,i), ref(:,i));
-                            g = g(:);
+                            [l, g, H] = cost_derivatives(@(z) ucall(sf, 3, obj.node_p(i), z(ix), z(iu), ref(:,i)), kc, [Xb(:,i); Ub(:,i)]);
                             if numel(g) ~= nz || ~isequal(size(H), [nz, nz])
                                 error('rtimpc:StageCostFcn', 'Weights.StageCostFcn must return a gradient in [x; u] (nx + nu = %d) and its square Hessian.', nz)
                             end
@@ -607,8 +613,17 @@ classdef rtimpc < handle
                     end
                 end
                 if ~isempty(obj.Weights.TerminalCostFcn)
-                    [Vf, gf, Hf] = ucall(obj.Weights.TerminalCostFcn, 3, obj.node_p(M+1), Xb(:,M+1), Ub(:,M), ref(:,M));
-                    gf = gf(:);
+                    tcf = obj.Weights.TerminalCostFcn;  pN = obj.node_p(M+1);
+                    kc = obj.cost_outputs(tcf, @() ucall(tcf, 3, pN, Xb(:,M+1), Ub(:,M), ref(:,M)));
+                    if kc == 3
+                        [Vf, gf, Hf] = ucall(tcf, 3, pN, Xb(:,M+1), Ub(:,M), ref(:,M));
+                        gf = gf(:);
+                    else
+                        n = nx;  if kc == 2, [~, g2] = ucall(tcf, 3, pN, Xb(:,M+1), Ub(:,M), ref(:,M));  n = numel(g2); end
+                        if n > nx, F = @(z) ucall(tcf, 3, pN, z(1:nx), z(nx+1:end), ref(:,M)); else, F = @(z) ucall(tcf, 3, pN, z, Ub(:,M), ref(:,M)); end
+                        zN = [Xb(:,M+1); Ub(:,M)];
+                        [Vf, gf, Hf] = cost_derivatives(F, kc, zN(1:n));
+                    end
                     if ~ismember(numel(gf), [nx, nx + nu]) || ~isequal(size(Hf), numel(gf) * [1 1])
                         error('rtimpc:TerminalCostFcn', 'Weights.TerminalCostFcn must return a gradient in x_N (nx = %d) or in [x_N; u_last] (nx + nu = %d), and its square Hessian.', nx, nx + nu)
                     end
@@ -948,7 +963,7 @@ classdef rtimpc < handle
             mdl = obj.Model;  jac = obj.Jacobian;  wts = obj.Weights;
             rel = @(M, Mfd) norm(M - Mfd, inf) / max(1, norm(Mfd, inf));
             report = struct();
-            if ~isempty(mdl.StateFcn)
+            if ~isempty(mdl.StateFcn) && (mdl.StateFcnReturnsJacobian || ~isempty(jac.StateFcn))
                 [~, A, B] = obj.eval_model(x, u, p);
                 J = fd_jacobian(@(v) obj.eval_model(v(ix), v(iu), p), z);
                 report.StateJacobianX = rel(A, J(:, ix));  report.StateJacobianU = rel(B, J(:, iu));
@@ -958,9 +973,11 @@ classdef rtimpc < handle
                 J = fd_jacobian(@(v) obj.integrate(v(ix), v(iu), 1, p), z);
                 report.IntervalJacobianX = rel(A, J(:, ix));  report.IntervalJacobianU = rel(B, J(:, iu));
             end
-            [~, C, D] = obj.output(x, u, [], false, p);
-            J = fd_jacobian(@(v) obj.output(v(ix), v(iu), [], false, p), z);
-            report.OutputJacobianX = rel(C, J(:, ix));  report.OutputJacobianU = rel(D, J(:, iu));
+            if isempty(mdl.OutputFcn) || ~isempty(jac.OutputFcn)
+                [~, C, D] = obj.output(x, u, [], false, p);
+                J = fd_jacobian(@(v) obj.output(v(ix), v(iu), [], false, p), z);
+                report.OutputJacobianX = rel(C, J(:, ix));  report.OutputJacobianU = rel(D, J(:, iu));
+            end
             if ~isempty(mdl.TerminalOutputFcn) && ~isempty(obj.Jacobian.TerminalOutputFcn)
                 [~, CN] = obj.output(x, u, false, true, p);
                 report.TerminalOutputJacobian = rel(CN, fd_jacobian(@(v) ucall(mdl.TerminalOutputFcn, 1, p, v), x));
@@ -978,13 +995,13 @@ classdef rtimpc < handle
             if ~isempty(mdl.TerminalConstraintFcn) && ~isempty(jac.TerminalConstraintFcn)
                 report.TerminalConstraintJacobian = rel(ucall(jac.TerminalConstraintFcn, 1, p, x), fd_jacobian(@(v) ucall(mdl.TerminalConstraintFcn, 1, p, v), x));
             end
-            if ~isempty(wts.StageCostFcn)
+            if ~isempty(wts.StageCostFcn) && obj.cost_outputs(wts.StageCostFcn, @() ucall(wts.StageCostFcn, 3, p, x, u, ref)) == 3
                 f = @(v) ucall(wts.StageCostFcn, 3, p, v(ix), v(iu), ref);
                 [~, g, H] = f(z);
                 report.StageCostGradient = rel(g(:), fd_jacobian(f, z)');
                 report.StageCostHessian  = rel(reshape(H, nz, nz), fd_jacobian(@(v) second_output(f, v), z));
             end
-            if ~isempty(wts.TerminalCostFcn)
+            if ~isempty(wts.TerminalCostFcn) && obj.cost_outputs(wts.TerminalCostFcn, @() ucall(wts.TerminalCostFcn, 3, p, x, u, ref)) == 3
                 [~, g] = ucall(wts.TerminalCostFcn, 3, p, x, u, ref);
                 n = numel(g);   % in x_N, or in [x_N; u_last]
                 if n > nx, f = @(v) ucall(wts.TerminalCostFcn, 3, p, v(ix), v(iu), ref); else, f = @(v) ucall(wts.TerminalCostFcn, 3, p, v, u, ref); end
@@ -1079,6 +1096,9 @@ classdef rtimpc < handle
                 f = obj.Model.StateFcn(a{:});
             elseif obj.Model.StateFcnReturnsJacobian
                 [f, A, B] = obj.Model.StateFcn(a{:});
+            elseif isempty(obj.Jacobian.StateFcn)
+                f = obj.Model.StateFcn(a{:});
+                [A, B] = fd_xu(@(z, v) obj.Model.StateFcn(z, v, a{3:end}), x, u);
             else
                 f = obj.Model.StateFcn(a{:});
                 [A, B] = obj.Jacobian.StateFcn(a{:});
@@ -1133,12 +1153,16 @@ classdef rtimpc < handle
             end
             y = ucall(obj.Model.OutputFcn, 2, p, x, u);
             if nargout < 2, return, end
-            if nargin < 4 || isempty(hasD), hasD = output_has_D(obj, x, u, p); end
-            if hasD
-                [C, D] = ucall(obj.Jacobian.OutputFcn, 2, p, x, u);
+            if isempty(obj.Jacobian.OutputFcn)
+                [C, D] = fd_xu(@(z, v) ucall(obj.Model.OutputFcn, 2, p, z, v), x, u);
             else
-                C = ucall(obj.Jacobian.OutputFcn, 2, p, x, u);
-                D = zeros(obj.ny, obj.nu);
+                if nargin < 4 || isempty(hasD), hasD = output_has_D(obj, x, u, p); end
+                if hasD
+                    [C, D] = ucall(obj.Jacobian.OutputFcn, 2, p, x, u);
+                else
+                    C = ucall(obj.Jacobian.OutputFcn, 2, p, x, u);
+                    D = zeros(obj.ny, obj.nu);
+                end
             end
             if nargin > 4 && terminal && any(D(:))
                 error('rtimpc:TerminalOutput', ['The output depends on the input (D ~= 0 at node N), and node N has no ' ...
@@ -1146,10 +1170,26 @@ classdef rtimpc < handle
             end
         end
 
+        function k = cost_outputs(obj, fcn, probe)
+        % How many of [value, gradient, Hessian] the cost function returns
+            c = obj.CostOutputsCache;
+            for i = 1:numel(c), if isequal(c(i).fcn, fcn), k = c(i).k; return, end, end
+            for k = 3:-1:1
+                try
+                    out = cell(1, k);  [out{:}] = probe();
+                    break
+                catch err
+                    if k == 1 || ~ismember(err.identifier, {'MATLAB:TooManyOutputs', 'MATLAB:needMoreRhsOutputs', 'MATLAB:maxlhs', 'MATLAB:unassignedOutputs'}), rethrow(err), end
+                end
+            end
+            obj.CostOutputsCache = [c, struct('fcn', fcn, 'k', k)];
+        end
+
         function hasD = output_has_D(obj, x, u, p)
         % Does Jacobian.OutputFcn return a second output D = dy/du? Checked once per output Jacobian function (cached until Jacobian.OutputFcn is replaced). By the call alone, not by D's values: a D that is zero at this point need not be zero elsewhere.
             hasD = false;
             if isempty(obj.Model.OutputFcn), return, end
+            if isempty(obj.Jacobian.OutputFcn), hasD = true; return, end
             c = obj.HasDCache;
             if ~isempty(c) && isequal(c.fcn, obj.Jacobian.OutputFcn), hasD = c.hasD; return, end
             try
@@ -1330,9 +1370,11 @@ classdef rtimpc < handle
                 if ~isempty(p), fm = @(x, u) obj.Model.StateFcn(x, u, p); end
             else
                 Ff = obj.Model.StateFcn;  Fj = obj.Jacobian.StateFcn;
-                if isempty(p), fm = @(x, u) f_and_jacobian(Ff, Fj, x, u);
-                else, fm = @(x, u) f_and_jacobian(@(z, v) Ff(z, v, p), @(z, v) Fj(z, v, p), x, u);
+                if ~isempty(p)
+                    Ff = @(z, v) obj.Model.StateFcn(z, v, p);
+                    if ~isempty(Fj), Fj = @(z, v) obj.Jacobian.StateFcn(z, v, p); end
                 end
+                fm = @(x, u) f_and_jacobian(Ff, Fj, x, u);
             end
             x1 = x0;
             if need_sens, A = I; B = zeros(nx, obj.nu); end
@@ -2768,14 +2810,14 @@ function tf = takes_p(f, n)
 end
 
 function g = pwrap(J, n, p)
-% A Jacobian function with the parameter p bound (ucall); [] stays [] (central differences)
+% A Jacobian function with the parameter p bound (ucall); [] stays []
     if isempty(J), g = J; else, g = @(varargin) ucall(J, n, p, varargin{:}); end
 end
 
 function [f, A, B] = f_and_jacobian(Ff, Fj, x, u)
-% Model and (separately supplied) Jacobians as one call; the Jacobians only when asked for
     f = Ff(x, u);
-    if nargout > 1, [A, B] = Fj(x, u); end
+    if nargout < 2, return, end
+    if isempty(Fj), [A, B] = fd_xu(Ff, x, u); else, [A, B] = Fj(x, u); end
 end
 
 function RE = rate_times(R, E)
@@ -2825,21 +2867,11 @@ function [fq, hard] = feasibility_qp(ocp)
 end
 
 function [C, D] = constraint_jacobian(f, J, x, u)
-% [C, D] of a constraint function: the user's Jacobian J (D omitted for a terminal one), else central differences (step: fd_step)
     if ~isempty(J)
         if isempty(u), C = J(x); D = zeros(size(C, 1), 0); else, [C, D] = J(x, u); end
         return
     end
-    g0 = f(x, u);  C = zeros(numel(g0), numel(x));  D = zeros(numel(g0), numel(u));
-    h = fd_step();
-    for j = 1:numel(x)
-        e = zeros(numel(x), 1);  e(j) = h;
-        C(:,j) = (f(x + e, u) - f(x - e, u)) / (2*h);
-    end
-    for j = 1:numel(u)
-        e = zeros(numel(u), 1);  e(j) = h;
-        D(:,j) = (f(x, u + e) - f(x, u - e)) / (2*h);
-    end
+    [C, D] = fd_xu(f, x, u);
 end
 
 function J = fd_jacobian(f, z)
@@ -2849,6 +2881,22 @@ function J = fd_jacobian(f, z)
         e = zeros(numel(z), 1);  e(j) = h;
         J(:, j) = (reshape(f(z + e), [], 1) - reshape(f(z - e), [], 1)) / (2 * h);
     end
+end
+
+function [Jx, Ju] = fd_xu(f, x, u)
+    nx = numel(x);
+    J = fd_jacobian(@(z) f(z(1:nx), z(nx+1:end)), [x; u]);
+    Jx = J(:, 1:nx);  Ju = J(:, nx+1:end);
+end
+
+function [l, g, H] = cost_derivatives(F, k, z)
+% F returns the first k of [value, gradient, Hessian]; finite differences give the rest
+    switch k
+        case 3, [l, g, H] = F(z);  g = g(:);  return
+        case 2, [l, g] = F(z);  g = g(:);  G = @(v) second_output(F, v);
+        otherwise, l = F(z);  G = @(v) fd_jacobian(F, v)';  g = fd_jacobian(F, z)';
+    end
+    H = fd_jacobian(G, z);  H = (H + H') / 2;
 end
 
 function g = second_output(f, v)
@@ -2871,7 +2919,6 @@ function v = constraint_adjoint(f, J, z, nx, w)
 end
 
 function h = fd_step()
-% Step of the central differences of user functions (constraint Jacobians, validate): 1e-5, absolute. Near eps^(1/3) ~ 6e-6 it balances truncation against round-off for a function of unit scale. It is not scaled by |x|: a variable's magnitude says nothing about how fast its function varies, and an absolute step stays exact to round-off while |x| << 1e10.
     h = 1e-5;
 end
 
