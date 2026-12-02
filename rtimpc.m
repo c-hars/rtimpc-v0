@@ -65,6 +65,7 @@ classdef rtimpc < handle
 
         % Second derivatives (optional): H = sum_k w_k * (Hessian of output k), in [x; u]
         Hessian = struct( ...
+            'StateFcn', [], ...              % @(x,u,w) H (continuous or discrete, matching the model)
             'IntervalFcn', [], ...           % @(X,U,d,W) H (nx+nu x nx+nu x M), all intervals at once
             'PathConstraintFcn', [], ...     % @(X,U,W) H (nx+nu x nx+nu x K), K nodes at once
             'InitialConstraintFcn', [], ...  % @(x,u,w) H
@@ -496,6 +497,8 @@ classdef rtimpc < handle
                 % ===== Preparation: linearise at the current plan (does not need x) =====
                 clock = tic;
                 J0 = 0;
+                hess_dyn = exact && ~isempty(obj.Hessian.StateFcn) && isempty(obj.Hessian.IntervalFcn) && isempty(obj.Model.IntervalFcn);
+                Hdyn = [];  if hess_dyn, Hdyn = zeros(nx + nu, nx + nu, M); end
                 inner = ~isempty(G.pts);   % cost points inside coarse intervals ('integrator')
                 tf = isfield(ocp, {'SN', 'RN', 'rN'});   % node M's terms in u_{M-1}: rebuilt below when they apply
                 if any(tf), names = {'SN', 'RN', 'rN'};  ocp = rmfield(ocp, names(tf)); end
@@ -513,6 +516,8 @@ classdef rtimpc < handle
                     for i = 1:M
                         if inner && ~isempty(G.pts{i})
                             [x_next, Ai, Bi, Xin{i}, Ain{i}, Bin{i}] = obj.integrate(Xb(:,i), Ub(:,i), d(i), obj.node_param(i));
+                        elseif hess_dyn
+                            [x_next, Ai, Bi, ~, ~, ~, Hdyn(:,:,i)] = obj.integrate(Xb(:,i), Ub(:,i), d(i), obj.node_param(i), lam.pi(:, i+1));
                         else
                             [x_next, Ai, Bi] = obj.integrate(Xb(:,i), Ub(:,i), d(i), obj.node_param(i));
                         end
@@ -651,7 +656,7 @@ classdef rtimpc < handle
                     end
                 end
                 if exact
-                    ocp = obj.lagrangian_curvature(ocp, Xb, Ub, ref, W, lam, su, hasD, d);
+                    ocp = obj.lagrangian_curvature(ocp, Xb, Ub, ref, W, lam, su, hasD, d, Hdyn);
                 end
                 if ggn && ngl > 0, ocp = obj.ggn_curvature(ocp, Xb, Ub, lam.ug, su, M); end
                 if reg ~= "none" && rtimpc.rate_regularised(op, rate)   % on the rate-augmented blocks, which rate_augment then uses
@@ -936,7 +941,7 @@ classdef rtimpc < handle
         %   IntervalJacobianX/U                          Model.IntervalFcn's A, B (one sample)
         %   ConstraintJacobianX/U, InitialConstraintJacobianX/U, TerminalConstraintJacobian
         %   StageCostGradient/Hessian, TerminalCostGradient/Hessian   the functions' 2nd and 3rd outputs
-        %   IntervalHessian, ConstraintHessian, Initial/TerminalConstraintHessian
+        %   StateHessian, IntervalHessian, ConstraintHessian, Initial/TerminalConstraintHessian
             if nargin < 4, p = []; end
             if nargin < 5 || isempty(ref), ref = zeros(obj.ny, 1); end
             x = x(:);  u = u(:);  nx = obj.nx;  nz = nx + obj.nu;  z = [x; u];
@@ -989,6 +994,11 @@ classdef rtimpc < handle
                 report.TerminalCostHessian  = rel(reshape(H, n, n), fd_jacobian(@(v) second_output(f, v), z(1:n)));
             end
             hs = obj.Hessian;
+            if ~isempty(hs.StateFcn)
+                w = (1:nx)' / nx;  pm = p;  if ~isempty(pm) && ~takes_p(mdl.StateFcn, 2), pm = []; end
+                Hfd = fd_jacobian(@(v) model_adjoint(obj, v, pm, w), z);
+                report.StateHessian = rel(reshape(ucall(hs.StateFcn, 3, pm, x, u, w), nz, nz), (Hfd + Hfd') / 2);
+            end
             if ~isempty(hs.IntervalFcn)
                 w = (1:nx)' / nx;
                 a = {x, u, 1, w};  if ~isempty(p) && takes_p(hs.IntervalFcn, 4), a{end+1} = p; end
@@ -1272,10 +1282,11 @@ classdef rtimpc < handle
             end
         end
 
-        function [x1, A, B, Xs, As, Bs] = integrate(obj, x0, u, len, p)
-        % One shooting interval of len samples (default 1) with u held, and its sensitivities A = dx1/dx0, B = dx1/du, in IntegratorSubsteps steps per interval (a discrete model is applied len times). Optionally also the state and sensitivities after each step (Xs, As, Bs). p: the interval's model parameter ([] -> none).
+        function [x1, A, B, Xs, As, Bs, H] = integrate(obj, x0, u, len, p, lam)
+        % One shooting interval of len samples (default 1) with u held, and its sensitivities A = dx1/dx0, B = dx1/du. Optionally the state and sensitivities after each step (Xs, As, Bs), and H, the Hessian of lam'x1 in (x0, u).
             if nargin < 4, len = 1; end
             if nargin < 5, p = []; end
+            want_H = nargin > 5 && ~isempty(lam);  H = [];  u0 = u;
             if ~isempty(p)   % only to a model that takes one (takes_p)
                 if isempty(obj.Model.IntervalFcn), tk = takes_p(obj.Model.StateFcn, 2); else, tk = takes_p(obj.Model.IntervalFcn, 3); end
                 if ~tk, p = []; end
@@ -1296,15 +1307,19 @@ classdef rtimpc < handle
                 x1 = x0;
                 if need_sens, A = eye(nx);  B = zeros(nx, obj.nu); end
                 if keep, Xs = zeros(nx, len);  As = zeros(nx, nx, len);  Bs = zeros(nx, obj.nu, len); end
+                if want_H, st = cell(1, len); end
                 for s = 1:len
                     if need_sens
+                        if want_H, st{s} = struct('z', x1, 'J', [], 'Zs', [A, B]); end
                         [x1, Ai, Bi] = obj.eval_model(x1, u, p);
+                        if want_H, st{s}.J = {Ai}; end
                         B = Ai*B + Bi;  A = Ai*A;
                     else
                         x1 = obj.eval_model(x1, u, p);
                     end
                     if keep, Xs(:,s) = x1;  As(:,:,s) = A;  Bs(:,:,s) = B; end
                 end
+                if want_H, H = rk_hessian(st, lam, 0, nx, obj.nu, @(z, w) ucall(obj.Hessian.StateFcn, 3, p, z, u, w)); end
                 return
             end
             M = obj.Optimisation.IntegratorSubsteps;
@@ -1323,6 +1338,7 @@ classdef rtimpc < handle
             x1 = x0;
             if need_sens, A = I; B = zeros(nx, obj.nu); end
             if keep, Xs = zeros(nx, M);  As = zeros(nx, nx, M);  Bs = zeros(nx, obj.nu, M); end
+            if want_H, st = cell(1, M); end
 
             for s = 1:M
                 switch obj.Optimisation.Integrator
@@ -1344,6 +1360,11 @@ classdef rtimpc < handle
                         K3x = A3*(I + h/2*K2x);  K3u = A3*(h/2*K2u) + B3;
                         [k4, A4, B4] = fm(x1 + h*k3, u);
                         K4x = A4*(I + h*K3x);    K4u = A4*(h*K3u) + B4;
+                        if want_H
+                            st{s} = struct('Ab', [0 0 0 0; 1/2 0 0 0; 0 1/2 0 0; 0 0 1 0], 'bb', [1; 2; 2; 1] / 6, ...
+                                'z', [x1, x1 + h/2*k1, x1 + h/2*k2, x1 + h*k3], 'J', {{A1, A2, A3, A4}}, ...
+                                'Kx', [A1; K2x; K3x; K4x], 'Ku', [B1; K2u; K3u; K4u], 'Zs', [A, B]);
+                        end
                         x1 = x1 + h/6*(k1 + 2*k2 + 2*k3 + k4);
                         Ax = I + h/6*(A1 + 2*K2x + 2*K3x + K4x);
                         Bu = h/6*(B1 + 2*K2u + 2*K3u + K4u);
@@ -1364,6 +1385,10 @@ classdef rtimpc < handle
                             Jn = I - h/2*An;
                             Ax = Jn \ (I + h/2*A0);
                             Bu = Jn \ (h/2*(B0 + Bn));
+                            if want_H
+                                st{s} = struct('Ab', [0 0; 1/2 1/2], 'bb', [1/2; 1/2], 'z', [x1, xn], 'J', {{A0, An}}, ...
+                                    'Kx', [A0; An*Ax], 'Ku', [B0; An*Bu + Bn], 'Zs', [A, B]);
+                            end
                         end
                         x1 = xn;
 
@@ -1378,11 +1403,7 @@ classdef rtimpc < handle
                             Z = x1 + h * K * Ab';                  % stage states
                             R = zeros(nx, ns);
                             for i = 1:ns, [fz, J{i}, Bs_{i}] = fm(Z(:,i), u);  R(:,i) = K(:,i) - fz; end
-                            Mn = eye(nx * ns);
-                            for i = 1:ns, for j = 1:ns
-                                Mn((i-1)*nx + (1:nx), (j-1)*nx + (1:nx)) = Mn((i-1)*nx + (1:nx), (j-1)*nx + (1:nx)) - h * Ab(i,j) * J{i};
-                            end, end
-                            dK = reshape(Mn \ R(:), nx, ns);
+                            dK = reshape(stage_matrix(J, Ab, h, nx) \ R(:), nx, ns);
                             K = K - dK;
                             if isempty(nits) && norm(dK(:), inf) < 1e-13 * max(1, norm(K(:), inf)), newton_ok = true; break, end
                         end
@@ -1390,16 +1411,14 @@ classdef rtimpc < handle
                         if need_sens   % at the final stages
                             Z = x1 + h * K * Ab';
                             for i = 1:ns, [~, J{i}, Bs_{i}] = fm(Z(:,i), u); end
-                            Mn = eye(nx * ns);
-                            for i = 1:ns, for j = 1:ns
-                                Mn((i-1)*nx + (1:nx), (j-1)*nx + (1:nx)) = Mn((i-1)*nx + (1:nx), (j-1)*nx + (1:nx)) - h * Ab(i,j) * J{i};
-                            end, end
+                            Mn = stage_matrix(J, Ab, h, nx);
                             dKdx = Mn \ vertcat(J{:});  dKdu = Mn \ vertcat(Bs_{:});
                             Ax = I;  Bu = zeros(nx, obj.nu);
                             for j = 1:ns
                                 Ax = Ax + h * bb(j) * dKdx((j-1)*nx + (1:nx), :);
                                 Bu = Bu + h * bb(j) * dKdu((j-1)*nx + (1:nx), :);
                             end
+                            if want_H, st{s} = struct('Ab', Ab, 'bb', bb, 'z', Z, 'J', {J}, 'Kx', dKdx, 'Ku', dKdu, 'Zs', [A, B]); end
                         end
                         x1 = x1 + h * K * bb;
 
@@ -1411,6 +1430,9 @@ classdef rtimpc < handle
                     A = Ax*A;
                 end
                 if keep, Xs(:,s) = x1;  As(:,:,s) = A;  Bs(:,:,s) = B; end
+            end
+            if want_H
+                H = rk_hessian(st, lam, h, nx, obj.nu, @(z, w) ucall(obj.Hessian.StateFcn, 3, p, z, u0, w));
             end
         end
 
@@ -1531,18 +1553,19 @@ classdef rtimpc < handle
             end
         end
 
-        function ocp = lagrangian_curvature(obj, ocp, Xb, Ub, ref, W, lam, su, hasD, d)
+        function ocp = lagrangian_curvature(obj, ocp, Xb, Ub, ref, W, lam, su, hasD, d, Hdyn)
         % Adds the second-order terms Gauss-Newton leaves out (the exact Hessian of the Lagrangian)
             nx = obj.nx;  nu = obj.nu;  M = numel(d);
             ng = size(lam.lg, 1);
             hx = 1e-5;  hu = 1e-5 * su;
             hs = obj.Hessian;
-            Hdyn = [];
             if ~isempty(hs.IntervalFcn)
                 Pi = lam.pi(:, 2:M+1);
                 if isempty(obj.ParamNow) || ~takes_p(hs.IntervalFcn, 4), Hdyn = hs.IntervalFcn(Xb(:,1:M), Ub, d, Pi);
                 else, Hdyn = hs.IntervalFcn(Xb(:,1:M), Ub, d, Pi, obj.ParamNow(:, min(1:M, size(obj.ParamNow, 2))));
                 end
+            elseif nargin < 11
+                Hdyn = [];
             end
             gc = obj.GeneralConstraintsNow;  ny_ = numel(gc.yrows);
             Hrow = [];  rp = [];
@@ -2628,6 +2651,43 @@ function [A, b, c] = irk_tableau(s, scheme)
     cache(key) = struct('A', A, 'b', b, 'c', c);
 end
 
+function H = rk_hessian(st, lam, h, nx, nu, hf)
+% Hessian of lam'x1 in (x0, u), forward-over-adjoint
+    n = nx + nu;  du = [zeros(nu, nx), eye(nu)];  H = zeros(n);
+    for s = numel(st):-1:1
+        q = st{s};
+        if ~isfield(q, 'Ab')
+            V = [q.Zs(:, 1:n); du];
+            H = H + V' * hf(q.z, lam) * V;
+            lam = q.J{1}' * lam;
+            continue
+        end
+        ns = numel(q.bb);
+        mu = reshape(stage_matrix(q.J, q.Ab, h, nx)' \ kron(h * q.bb, lam), nx, ns);
+        Zs = q.Zs(:, 1:n);
+        for i = 1:ns
+            dzx = eye(nx);  dzu = zeros(nx, nu);
+            for j = 1:ns
+                if q.Ab(i,j) ~= 0
+                    dzx = dzx + h * q.Ab(i,j) * q.Kx((j-1)*nx + (1:nx), :);
+                    dzu = dzu + h * q.Ab(i,j) * q.Ku((j-1)*nx + (1:nx), 1:nu);
+                end
+            end
+            V = [dzx * Zs + [zeros(nx, nx), dzu]; du];
+            H = H + V' * hf(q.z(:,i), mu(:,i)) * V;
+        end
+        for i = 1:ns, lam = lam + q.J{i}' * mu(:,i); end
+    end
+    H = (H + H') / 2;
+end
+
+function Ms = stage_matrix(A, Ab, h, nx)
+    ns = size(Ab, 1);  Ms = eye(nx * ns);
+    for i = 1:ns, for j = 1:ns
+        if Ab(i,j) ~= 0, Ms((i-1)*nx + (1:nx), (j-1)*nx + (1:nx)) = Ms((i-1)*nx + (1:nx), (j-1)*nx + (1:nx)) - h * Ab(i,j) * A{i}; end
+    end, end
+end
+
 function ocp = add_curvature(ocp, a, H, nz, nx, su)
     ocp.Q(:,:,a) = ocp.Q(:,:,a) + H(1:nx, 1:nx);
     if nz > nx
@@ -2794,6 +2854,11 @@ end
 
 function g = second_output(f, v)
     [~, g] = f(v);  g = g(:);
+end
+
+function v = model_adjoint(obj, z, p, w)
+    [~, A, B] = obj.eval_model(z(1:obj.nx), z(obj.nx+1:end), p);
+    v = [A' * w; B' * w];
 end
 
 function v = interval_adjoint(obj, z, p, w)
