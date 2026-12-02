@@ -52,11 +52,6 @@ classdef rtimpc < handle
             'PathConstraintFcn', [], ...  % @(x,u) g: PathConstraintMin <= g(x_i, u_i) <= PathConstraintMax; applies at nodes 1..N-1 (node 0: InitialConstraintFcn, node N: TerminalConstraintFcn)
             'TerminalConstraintFcn', [], ... % @(x) gN: TerminalConstraintMin <= gN(x_N) <= TerminalConstraintMax
             'InitialConstraintFcn', [], ...  % @(x,u) g0: InitialConstraintMin <= g0(x_0, u_0) <= InitialConstraintMax, node 0
-            'ConstraintHessianFcn', [], ...  % @(x,u) H (nx+nu x nx+nu x ng): constraint curvature added under Gauss-Newton x the constraint's upper multiplier (see ggn_curvature)
-            'TerminalConstraintHessianFcn', [], ... % @(x) H (nx x nx x ngt), as ConstraintHessianFcn
-            'InitialConstraintHessianFcn', [], ...  % @(x,u) H (nx+nu x nx+nu x ng0), as ConstraintHessianFcn
-            'IntervalHessianFcn', [], ...    % Hessian 'exact': optional @(X,U,d,Pi) H (nx+nu x nx+nu x M): Hessian of Pi(:,i)'F(x_i, u_i) in (x_i, u_i), all intervals at once (@(X,U,d,Pi,P) with Parameters); replaces lagrangian_curvature's finite differences of the dynamics
-            'ConstraintLagrangianHessianFcn', [], ... % Hessian 'exact': optional @(X,U,L) H (nx+nu x nx+nu x K): Hessian of L(:,k)'g(x_k, u_k) (the path constraints), K inner nodes at once; replaces their finite differences
             'IsContinuousTime', true, ...
             'StateFcnReturnsJacobian', false)  % true: [f, A, B] = StateFcn(x,u) (one call, no separate Jacobian.StateFcn -- avoids recomputing f)
 
@@ -67,6 +62,13 @@ classdef rtimpc < handle
             'PathConstraintFcn', [], ...  % @(x,u) [Cg, Dg] = dg/d(x,u); empty -> central differences
             'TerminalConstraintFcn', [], ... % @(x) dgN/dx; empty -> central differences
             'InitialConstraintFcn', [])   % @(x,u) [C0, D0] = dg0/d(x,u); empty -> central differences
+
+        % Second derivatives (optional): H = sum_k w_k * (Hessian of output k), in [x; u]
+        Hessian = struct( ...
+            'IntervalFcn', [], ...           % @(X,U,d,W) H (nx+nu x nx+nu x M), all intervals at once
+            'PathConstraintFcn', [], ...     % @(X,U,W) H (nx+nu x nx+nu x K), K nodes at once
+            'InitialConstraintFcn', [], ...  % @(x,u,w) H
+            'TerminalConstraintFcn', [])     % @(x,w) H (nx x nx)
 
         Weights = struct( ...
             'Qy',  [], ...                % ny x ny stage output weight (nodes 1..N-1)
@@ -217,6 +219,7 @@ classdef rtimpc < handle
 
         function set.Model(obj, v),        obj.Model        = rtimpc.check_fields('Model', v); end
         function set.Jacobian(obj, v),     obj.Jacobian     = rtimpc.check_fields('Jacobian', v); end
+        function set.Hessian(obj, v),      obj.Hessian      = rtimpc.check_fields('Hessian', v); end
         function set.Weights(obj, v),      obj.Weights      = rtimpc.check_fields('Weights', v); end
         function set.Constraints(obj, v),  obj.Constraints  = rtimpc.check_fields('Constraints', v); end
         function set.Optimisation(obj, v), obj.Optimisation = rtimpc.check_fields('Optimisation', v); end
@@ -438,8 +441,8 @@ classdef rtimpc < handle
             step_norm = NaN;
             % Hessian 'exact': multiplier estimates, from the previous plan's (shifted like it) or zero (the first iteration then has the Gauss-Newton Hessian)
             exact = strcmpi(op.Hessian, 'exact');
-            mdl = obj.Model;   % Gauss-Newton with constraint curvature (generalised Gauss-Newton, ggn_curvature)
-            ggn = ~exact && (~isempty(mdl.ConstraintHessianFcn) || ~isempty(mdl.TerminalConstraintHessianFcn) || ~isempty(mdl.InitialConstraintHessianFcn));
+            hs = obj.Hessian;
+            ggn = ~exact && (~isempty(hs.PathConstraintFcn) || ~isempty(hs.TerminalConstraintFcn) || ~isempty(hs.InitialConstraintFcn));
             if exact && ~isempty(G.pts)
                 error('rtimpc:Hessian', 'Hessian ''exact'' does not support CostDiscretisation ''integrator''.')
             end
@@ -933,8 +936,7 @@ classdef rtimpc < handle
         %   IntervalJacobianX/U                          Model.IntervalFcn's A, B (one sample)
         %   ConstraintJacobianX/U, InitialConstraintJacobianX/U, TerminalConstraintJacobian
         %   StageCostGradient/Hessian, TerminalCostGradient/Hessian   the functions' 2nd and 3rd outputs
-        %   IntervalHessian, ConstraintLagrangianHessian  the exact-Hessian functions, against differences of the Jacobians
-        % Not checked: ConstraintHessianFcn and its initial and terminal forms, which need not be the constraints' Hessians (e.g. the convex-over-nonlinear term).
+        %   IntervalHessian, ConstraintHessian, Initial/TerminalConstraintHessian
             if nargin < 4, p = []; end
             if nargin < 5 || isempty(ref), ref = zeros(obj.ny, 1); end
             x = x(:);  u = u(:);  nx = obj.nx;  nz = nx + obj.nu;  z = [x; u];
@@ -986,16 +988,28 @@ classdef rtimpc < handle
                 report.TerminalCostGradient = rel(g(:), fd_jacobian(f, z(1:n))');
                 report.TerminalCostHessian  = rel(reshape(H, n, n), fd_jacobian(@(v) second_output(f, v), z(1:n)));
             end
-            if ~isempty(mdl.IntervalHessianFcn)   % Hessian of w'F(x, u) against differences of [A'w; B'w]
+            hs = obj.Hessian;
+            if ~isempty(hs.IntervalFcn)
                 w = (1:nx)' / nx;
-                a = {x, u, 1, w};  if ~isempty(p) && takes_p(mdl.IntervalHessianFcn, 4), a{end+1} = p; end
+                a = {x, u, 1, w};  if ~isempty(p) && takes_p(hs.IntervalFcn, 4), a{end+1} = p; end
                 Hfd = fd_jacobian(@(v) interval_adjoint(obj, v, p, w), z);
-                report.IntervalHessian = rel(reshape(mdl.IntervalHessianFcn(a{:}), nz, nz), (Hfd + Hfd') / 2);
+                report.IntervalHessian = rel(reshape(hs.IntervalFcn(a{:}), nz, nz), (Hfd + Hfd') / 2);
             end
-            if ~isempty(mdl.ConstraintLagrangianHessianFcn) && ~isempty(mdl.PathConstraintFcn) % of w'g(x, u)
+            if ~isempty(hs.PathConstraintFcn) && ~isempty(mdl.PathConstraintFcn)
                 ng = numel(ucall(mdl.PathConstraintFcn, 2, p, x, u));  w = (1:ng)' / ng;
                 Hfd = fd_jacobian(@(v) constraint_adjoint(@(a, b) ucall(mdl.PathConstraintFcn, 2, p, a, b), pwrap(jac.PathConstraintFcn, 2, p), v, nx, w), z);
-                report.ConstraintLagrangianHessian = rel(reshape(ucall(mdl.ConstraintLagrangianHessianFcn, 3, p, x, u, w), nz, nz), (Hfd + Hfd') / 2);
+                report.ConstraintHessian = rel(reshape(ucall(hs.PathConstraintFcn, 3, p, x, u, w), nz, nz), (Hfd + Hfd') / 2);
+            end
+            if ~isempty(hs.InitialConstraintFcn) && ~isempty(mdl.InitialConstraintFcn)
+                ng = numel(ucall(mdl.InitialConstraintFcn, 2, p, x, u));  w = (1:ng)' / ng;
+                Hfd = fd_jacobian(@(v) constraint_adjoint(@(a, b) ucall(mdl.InitialConstraintFcn, 2, p, a, b), pwrap(jac.InitialConstraintFcn, 2, p), v, nx, w), z);
+                report.InitialConstraintHessian = rel(ucall(hs.InitialConstraintFcn, 3, p, x, u, w), (Hfd + Hfd') / 2);
+            end
+            if ~isempty(hs.TerminalConstraintFcn) && ~isempty(mdl.TerminalConstraintFcn)
+                ng = numel(ucall(mdl.TerminalConstraintFcn, 1, p, x));  w = (1:ng)' / ng;
+                Jt = @(v) constraint_jacobian(@(a, ~) ucall(mdl.TerminalConstraintFcn, 1, p, a), pwrap(jac.TerminalConstraintFcn, 1, p), v, zeros(0, 1));
+                Hfd = fd_jacobian(@(v) Jt(v)' * w, x);
+                report.TerminalConstraintHessian = rel(ucall(hs.TerminalConstraintFcn, 2, p, x, w), (Hfd + Hfd') / 2);
             end
             if nargout == 0
                 fprintf('rtimpc.validate: relative errors of the supplied derivatives (vs central differences)\n')
@@ -1518,37 +1532,48 @@ classdef rtimpc < handle
         end
 
         function ocp = lagrangian_curvature(obj, ocp, Xb, Ub, ref, W, lam, su, hasD, d)
-        % Hessian 'exact': adds to the QP Hessian the second-order terms Gauss-Newton leaves out, so that it is the Hessian of the Lagrangian (QP units: objective J/2, the QP's multipliers)
-        %   L = sum_a 1/2 e_a'W_a e_a + sum_i pi_{i+1}'(F(x_i, u_i) - x_{i+1}) + sum_a lg_a'g(x_a, u_a)
-        % (lg = lam_ug - lam_lg: the constraints' net multipliers): per stage, the central-difference Jacobian of the stage gradient [A'pi + C'W e + Cg'lg; B'pi + D'W e + Dg'lg] in (x_i, u_i) (node M: x_M only), minus the Gauss-Newton part already in the QP. Not convexified: the Riccati QP needs positive definite reduced Hessians. The difference step, 1e-5 in the QP's own variables, balances truncation against round-off and an implicit integrator's Newton tolerance. Model.IntervalHessianFcn and Model.ConstraintLagrangianHessianFcn replace the differences.
+        % Adds the second-order terms Gauss-Newton leaves out (the exact Hessian of the Lagrangian)
             nx = obj.nx;  nu = obj.nu;  M = numel(d);
             ng = size(lam.lg, 1);
             hx = 1e-5;  hu = 1e-5 * su;
-            mdl = obj.Model;
-            Hdyn = [];   % the dynamics hook's Hessians, (nx+nu) x (nx+nu) x M
-            if ~isempty(mdl.IntervalHessianFcn)
+            hs = obj.Hessian;
+            Hdyn = [];
+            if ~isempty(hs.IntervalFcn)
                 Pi = lam.pi(:, 2:M+1);
-                if isempty(obj.ParamNow) || ~takes_p(mdl.IntervalHessianFcn, 4), Hdyn = mdl.IntervalHessianFcn(Xb(:,1:M), Ub, d, Pi);
-                else, Hdyn = mdl.IntervalHessianFcn(Xb(:,1:M), Ub, d, Pi, obj.ParamNow(:, min(1:M, size(obj.ParamNow, 2))));
+                if isempty(obj.ParamNow) || ~takes_p(hs.IntervalFcn, 4), Hdyn = hs.IntervalFcn(Xb(:,1:M), Ub, d, Pi);
+                else, Hdyn = hs.IntervalFcn(Xb(:,1:M), Ub, d, Pi, obj.ParamNow(:, min(1:M, size(obj.ParamNow, 2))));
                 end
             end
-            Hrow = [];  rp = [];   % the constraint-Hessian hook's, (nx+nu) x (nx+nu) x M-1 (inner nodes 1..M-1)
-            gc = obj.GeneralConstraintsNow;
-            if ~isempty(mdl.ConstraintLagrangianHessianFcn) && ng > 0 && gc.ngp > 0 && M >= 2
-                rp = numel(gc.yrows) + (1:gc.ngp);   % the path constraints (general_constraints_at_node' order)
-                Hrow = ucall(mdl.ConstraintLagrangianHessianFcn, 3, obj.node_ps(2:M), Xb(:,2:M), Ub(:,2:M), lam.lg(rp, 2:M));
+            gc = obj.GeneralConstraintsNow;  ny_ = numel(gc.yrows);
+            Hrow = [];  rp = [];
+            if ~isempty(hs.PathConstraintFcn) && ng > 0 && gc.ngp > 0 && M >= 2
+                rp = ny_ + (1:gc.ngp);
+                Hrow = ucall(hs.PathConstraintFcn, 3, obj.node_ps(2:M), Xb(:,2:M), Ub(:,2:M), lam.lg(rp, 2:M));
             end
+            r0 = [];  rt = [];
+            if ~isempty(hs.InitialConstraintFcn) && gc.ng0 > 0, r0 = ny_ + gc.ngp + gc.ngt + (1:gc.ng0); end
+            if ~isempty(hs.TerminalConstraintFcn) && gc.ngt > 0, rt = ny_ + gc.ngp + (1:gc.ngt); end
             for i = 1:M+1
                 term = i == M+1;
                 x = Xb(:,i);  u = Ub(:, min(i, M));
                 if term || ~isempty(Hdyn), p = []; else, p = lam.pi(:, i+1);  if ~any(p), p = []; end, end
                 Wi = [];  if i >= 2, Wi = W(:,:,i-1);  if ~any(Wi(:)), Wi = []; end, end
-                l = [];   if ng > 0, l = lam.lg(:, i);  if ~isempty(Hrow) && node_kind(i, M) == 1, l(rp) = 0; end, if ~any(l), l = []; end, end
-                nz = nx + nu * ~term;   % node M: in x_M only (terminal output and constraints)
-                H = zeros(nz);   % the hooks' part
+                kd = node_kind(i, M);
+                l = [];
+                if ng > 0
+                    l = lam.lg(:, i);
+                    if ~isempty(Hrow) && kd == 1, l(rp) = 0; end
+                    if kd == 0, l(r0) = 0; end
+                    if kd == 2, l(rt) = 0; end
+                    if ~any(l), l = []; end
+                end
+                nz = nx + nu * ~term;
+                H = zeros(nz);
                 if ~term && ~isempty(Hdyn), H = H + Hdyn(:,:,i); end
-                if ~isempty(Hrow) && node_kind(i, M) == 1, H = H + Hrow(:,:,i-1); end
-                if ~isempty(p) || ~isempty(Wi) || ~isempty(l)   % the rest by differences
+                if ~isempty(Hrow) && kd == 1, H = H + Hrow(:,:,i-1); end
+                if kd == 0 && ~isempty(r0), H = H + ucall(hs.InitialConstraintFcn, 3, obj.node_p(i), x, u, lam.lg(r0, i)); end
+                if kd == 2 && ~isempty(rt), H = H + ucall(hs.TerminalConstraintFcn, 2, obj.node_p(i), x, lam.lg(rt, i)); end
+                if ~isempty(p) || ~isempty(Wi) || ~isempty(l)
                     Hd = zeros(nz);
                     for j = 1:nx
                         e = zeros(nx, 1);  e(j) = hx;
@@ -1563,7 +1588,7 @@ classdef rtimpc < handle
                     continue
                 end
                 H = (H + H') / 2;
-                if ~isempty(Wi)   % the Gauss-Newton part, already in the QP
+                if ~isempty(Wi)   % already in the QP
                     [~, Cy, Dy] = obj.output(x, u, hasD, term, obj.node_p(i));
                     Jy = Cy;  if nz > nx, Jy = [Cy, dy(Dy)]; end
                     H = H - Jy' * Wi * Jy;
@@ -1576,13 +1601,12 @@ classdef rtimpc < handle
             end
 
             function g = stage_gradient(x, u)
-            % gradient of the stage's part of L in (x, u) (x only at node M), unscaled inputs
                 g = zeros(nz, 1);
                 if ~isempty(p)
                     [~, A, B] = obj.integrate(x, u, d(i), obj.node_param(i));
                     g = g + [A' * p; B' * p];
                 end
-                if ~isempty(Wi)   % (names distinct from the parent's: nested functions share its variables)
+                if ~isempty(Wi)   % (shares the parent's variables)
                     [yn, Cn, Dn] = obj.output(x, u, hasD, i == M+1, obj.node_p(i));
                     wr = Wi * (yn - ref(:, i-1));
                     gy = Cn' * wr;  if nz > nx, gy = [gy; dy(Dn)' * wr]; end
@@ -1594,34 +1618,32 @@ classdef rtimpc < handle
                     g = g + gg;
                 end
             end
-            function D = dy(D)   % output Jacobian in u (zero when the output has no D-term)
+            function D = dy(D)
                 if ~hasD || isempty(D), D = zeros(obj.ny, nu); end
             end
         end
 
         function ocp = ggn_curvature(obj, ocp, Xb, Ub, mu, su, M)
-        % Gauss-Newton with constraint curvature (generalised Gauss-Newton; Messerer, Baumgaertner & Diehl 2021): adds sum_k mu_k H_k at each node, with H_k from the node's constraint Hessian function and mu the upper-bound multipliers. For g_k = phi_k(r(x, u)) with phi_k convex, this is acados's convex-over-nonlinear term (upper multiplier only, so positive semidefinite). Constraints at their lower bound add nothing.
-            gc = obj.GeneralConstraintsNow;  nx = obj.nx;
+        % Generalised Gauss-Newton (Messerer, Baumgaertner & Diehl 2021): adds the constraints' curvature
+            gc = obj.GeneralConstraintsNow;  nx = obj.nx;  nu = obj.nu;  hs = obj.Hessian;
             ny_ = numel(gc.yrows);
-            rows = {ny_ + gc.ngp + gc.ngt + (1:gc.ng0), ny_ + (1:gc.ngp), ny_ + gc.ngp + (1:gc.ngt)};   % by node_kind 0, 1, 2
-            fcn = {obj.Model.InitialConstraintHessianFcn, obj.Model.ConstraintHessianFcn, obj.Model.TerminalConstraintHessianFcn};
-            for a = 1:M+1
-                k = node_kind(a, M);  f = fcn{k+1};  r = rows{k+1};
-                if isempty(f) || isempty(r), continue, end
-                m = max(mu(r, a), 0);
-                if ~any(m), continue, end
-                x = Xb(:, a);
-                if k == 2, Hs = ucall(f, 1, obj.node_p(a), x); else, Hs = ucall(f, 2, obj.node_p(a), x, Ub(:, min(a, M))); end
-                nz = nx + obj.nu * (k ~= 2);
-                if ~isequal(size(Hs, [1 2 3]), [nz, nz, numel(r)])
-                    error('rtimpc:ConstraintHessianFcn', 'Constraint Hessians must be %d x %d x %d at node %d.', nz, nz, numel(r), a - 1)
-                end
-                H = reshape(reshape(Hs, nz * nz, []) * m, nz, nz);  H = (H + H') / 2;
-                ocp.Q(:,:,a) = ocp.Q(:,:,a) + H(1:nx, 1:nx);
-                if k ~= 2
-                    ocp.S(:,:,a) = ocp.S(:,:,a) + su .* H(nx+1:end, 1:nx);
-                    ocp.R(:,:,a) = ocp.R(:,:,a) + su .* H(nx+1:end, nx+1:end) .* su';
-                end
+            r0 = ny_ + gc.ngp + gc.ngt + (1:gc.ng0);  rp = ny_ + (1:gc.ngp);  rt = ny_ + gc.ngp + (1:gc.ngt);
+            m = max(mu, 0);
+            add = @(ocp, a, H, nz) add_curvature(ocp, a, (H + H') / 2, nz, nx, su);
+            if ~isempty(hs.PathConstraintFcn) && ~isempty(rp) && M >= 2 && any(m(rp, 2:M), 'all')
+                Hs = ucall(hs.PathConstraintFcn, 3, obj.node_ps(2:M), Xb(:,2:M), Ub(:,2:M), m(rp, 2:M));
+                check_size(Hs, [nx+nu, nx+nu, M-1], 'Hessian.PathConstraintFcn');
+                for a = 2:M, ocp = add(ocp, a, Hs(:,:,a-1), nx+nu); end
+            end
+            if ~isempty(hs.InitialConstraintFcn) && ~isempty(r0) && any(m(r0, 1))
+                H = ucall(hs.InitialConstraintFcn, 3, obj.node_p(1), Xb(:,1), Ub(:,1), m(r0, 1));
+                check_size(H, [nx+nu, nx+nu], 'Hessian.InitialConstraintFcn');
+                ocp = add(ocp, 1, H, nx+nu);
+            end
+            if ~isempty(hs.TerminalConstraintFcn) && ~isempty(rt) && any(m(rt, M+1))
+                H = ucall(hs.TerminalConstraintFcn, 2, obj.node_p(M+1), Xb(:,M+1), m(rt, M+1));
+                check_size(H, [nx, nx], 'Hessian.TerminalConstraintFcn');
+                ocp = add(ocp, M+1, H, nx);
             end
         end
 
@@ -2413,7 +2435,7 @@ classdef rtimpc < handle
             persistent known
             if isempty(known)
                 P = ?rtimpc;  P = P.PropertyList;  known = struct();
-                for n = {'Model', 'Jacobian', 'Weights', 'Constraints', 'Optimisation'}
+                for n = {'Model', 'Jacobian', 'Hessian', 'Weights', 'Constraints', 'Optimisation'}
                     known.(n{1}) = fieldnames(P(strcmp({P.Name}, n{1})).DefaultValue);
                 end
             end
@@ -2606,6 +2628,20 @@ function [A, b, c] = irk_tableau(s, scheme)
     cache(key) = struct('A', A, 'b', b, 'c', c);
 end
 
+function ocp = add_curvature(ocp, a, H, nz, nx, su)
+    ocp.Q(:,:,a) = ocp.Q(:,:,a) + H(1:nx, 1:nx);
+    if nz > nx
+        ocp.S(:,:,a) = ocp.S(:,:,a) + su .* H(nx+1:end, 1:nx);
+        ocp.R(:,:,a) = ocp.R(:,:,a) + su .* H(nx+1:end, nx+1:end) .* su';
+    end
+end
+
+function check_size(H, sz, name)
+    if ~isequal(size(H, 1:numel(sz)), sz)
+        error('rtimpc:Hessian', '%s must return %s (got %s).', name, strjoin(string(sz), ' x '), mat2str(size(H)))
+    end
+end
+
 function V = sample_array(v, n, N, name, def)
 % A bound or weight given as a scalar, n x 1 or n x N (one column per sample) -> n x N ([] -> def)
     if isempty(v), V = def * ones(n, N);
@@ -2761,13 +2797,11 @@ function g = second_output(f, v)
 end
 
 function v = interval_adjoint(obj, z, p, w)
-% [A'w; B'w] of one sample's sensitivities at z = [x; u] (validate: IntervalHessianFcn)
     [~, A, B] = obj.integrate(z(1:obj.nx), z(obj.nx+1:end), 1, p);
     v = [A' * w; B' * w];
 end
 
 function v = constraint_adjoint(f, J, z, nx, w)
-% [Cg'w; Dg'w] of the constraints at z = [x; u] (validate: ConstraintLagrangianHessianFcn)
     [C, D] = constraint_jacobian(f, J, z(1:nx), z(nx+1:end));
     v = [C' * w; D' * w];
 end
