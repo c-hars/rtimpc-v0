@@ -13,7 +13,7 @@ function S = ethylene_oxide()
 %   Scenario   300 s from the steady state at u = [0.5 1.1 0.175]; Tc steps 1.1 -> 1.15 at t = 100 s, the feed rate 0.175 -> 0.25 at 200 s
 %   Plant      the continuous model by ode15s
 %
-% Shows: an economic (non-tracking) cost as Weights.TerminalCostFcn with its gradient and Hessian, Hessian 'exact', input rate limits, a discrete model returning its own Jacobians, and time-varying disturbances read by a nested model function.
+% Shows: an economic (non-tracking) cost as Weights.TerminalCostFcn with its gradient and Hessian, HessianApproximation 'exact', input rate limits, a discrete model returning its own Jacobians, and time-varying disturbances read by a nested model function.
 %
 % Result: the production rate at the end of each phase (just before the next disturbance step), against the steady-state maximum given in the original example:
 %   t        maximum   rtimpc   nlmpc
@@ -35,7 +35,7 @@ function S = ethylene_oxide()
     o.Constraints.InputMin = 0.1;  o.Constraints.InputMax = 3;
     o.Constraints.RateMin = -0.02 * Ts;  o.Constraints.RateMax = 0.02 * Ts;
     o.Constraints.StateMin = zeros(4, 1);  o.Constraints.StateMax = inf(4, 1);  o.Constraints.StatePenaltyL1 = Inf;
-    op = o.Optimisation;  op.Hessian = 'exact';  op.ComputeCost = true;  op.SQPMaxIter = 50;
+    op = o.Optimisation;  op.HessianApproximation = 'exact';  op.ComputeCost = true;  op.SQPMaxIter = 50;
     % QP complementarity: an active bound is left t = TolComp / lam short of its value. The economic cost is ~0.02, and the rate limits' multipliers are ~3e-4, so the IPM's absolute default 1e-8 leaves t ~ 3e-5 (first move 0.99997 for 1.0) and the plan 3e-4 off the optimum at an active second-move limit; 1e-12 gives t ~ 3e-9 (the plans then match fmincon to 3e-8).
     op.QPSolverOptions = struct('TolComp', 1e-12);  op.FirstStepSQPMaxIter = 50;
     o.Optimisation = op;

@@ -18,7 +18,7 @@ classdef rtimpc < handle
 %
 % using the standard real-time NMPC machinery (Diehl et al. 2002; acados):
 %   * direct multiple shooting; F from RK4 or implicit trapezoidal integration of a continuous model, with exact sensitivities (or a user-supplied discrete model)
-%   * Gauss-Newton Hessian of the least-squares output tracking cost (or the exact Hessian of the Lagrangian, Hessian = 'exact', e.g. for linear costs)
+%   * Gauss-Newton Hessian of the least-squares output tracking cost (or the exact Hessian of the Lagrangian, HessianApproximation = 'exact', e.g. for linear costs)
 %   * QP solved by a structure-exploiting Riccati interior-point method (HPIPM-style), O(N)
 %   * real-time iteration: one QP per control step, warm-started from the shifted plan; more SQP iterations (with a merit line search) for converged NMPC
 %
@@ -119,7 +119,7 @@ classdef rtimpc < handle
             'IRKScheme',           'gauss-legendre', ... % 'irk': 'gauss-legendre' (A-stable, as acados's default) | 'radau' (Radau IIA: L-stable, damps fast modes)
             'IRKNewtonIterations', [], ...    % 'irk': [] -> Newton to convergence; n -> exactly n iterations per step (acados: 3)
             'SQPMaxIter',          1, ...     % 1 = RTI
-            'Hessian',             'gauss-newton', ... % QP Hessian: 'gauss-newton' | 'exact' (Lagrangian, see lagrangian_curvature)
+            'HessianApproximation', 'gauss-newton', ... % 'gauss-newton' | 'exact'; cf. hessian_approx in acados
             'Regularise',          'none', ... % QP Hessian blocks made positive definite: 'none' | 'project' | 'mirror' | 'gershgorin-lm' (see regularise_blocks) | 'project-reduced' (project_reduced_hessian)
             'RegulariseEpsilon',   1e-4, ...  % their smallest eigenvalue (acados's reg_epsilon)
             'RegulariseRate',      true, ...  % with input-rate terms: regularise the rate-augmented blocks over (x, u_prev, u), rate term included, as acados's augmented state (regularise_rate_blocks); false: the [x u] blocks before the rate term
@@ -190,7 +190,7 @@ classdef rtimpc < handle
         QPDualInit = []           % multipliers to start the next QP from (QPWarmStart)
         InertiaDelta = 0          % the last nonzero inertia-correction delta of a solved Riccati QP (the next QP's hint; IPOPT keeps delta_last from successes only)
         FunnelNow = []            % Globalisation 'funnel': this step's funnel width tau, penalty parameter mu, penalty mode
-        Multipliers = []          % Hessian 'exact' or constraint curvature: the plan's multiplier estimates (pi: dynamics, lg: the constraints' net, ug: their upper)
+        Multipliers = []          % the plan's multiplier estimates (pi: dynamics, lg: the constraints' net, ug: their upper)
         NLPDual = []              % SQPStopping 'kkt': the plan's multipliers in the QP's layout (rate-augmented), carried as acados's
         ParamNow = []             % parameters of the step in progress, per node 0..M (np x M+1; [] -> none)
         IntegratorUnconverged = 0 % implicit integration steps of the step in progress whose Newton iteration hit its cap
@@ -440,12 +440,11 @@ classdef rtimpc < handle
             nu_merit = 0;
             obj.FunnelNow = [];   % Globalisation 'funnel': initialised at the step's first line search
             step_norm = NaN;
-            % Hessian 'exact': multiplier estimates, from the previous plan's (shifted like it) or zero (the first iteration then has the Gauss-Newton Hessian)
-            exact = strcmpi(op.Hessian, 'exact');
+            exact = strcmpi(op.HessianApproximation, 'exact');
             hs = obj.Hessian;
             ggn = ~exact && (~isempty(hs.PathConstraintFcn) || ~isempty(hs.TerminalConstraintFcn) || ~isempty(hs.InitialConstraintFcn));
             if exact && ~isempty(G.pts)
-                error('rtimpc:Hessian', 'Hessian ''exact'' does not support CostDiscretisation ''integrator''.')
+                error('rtimpc:HessianApproximation', 'HessianApproximation ''exact'' does not support CostDiscretisation ''integrator''.')
             end
             stage = ~isempty(obj.Weights.StageCostFcn);
             if stage && ~isempty(G.pts)
