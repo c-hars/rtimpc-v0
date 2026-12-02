@@ -37,7 +37,7 @@ function R = rocket_landing()
     o.Model.TerminalConstraintFcn = @(x) x - target;  o.Jacobian.TerminalConstraintFcn = @(x) eye(6);
     o.Constraints.TerminalConstraintMin = zeros(6, 1);  o.Constraints.TerminalConstraintMax = zeros(6, 1);
     o.Constraints.TerminalConstraintPenaltyL1 = Inf;
-    op = o.Optimisation;  op.FirstStepSQPMaxIter = 1000;  op.Hessian = 'exact';  o.Optimisation = op;   % Gauss-Newton: no curvature with a linear cost
+    op = o.Optimisation;  op.FirstStepSQPMaxIter = 1000;  op.HessianApproximation = 'exact';  o.Optimisation = op;   % Gauss-Newton: no curvature with a linear cost
     guess = struct('X', repmat(x0, 1, pP + 1), 'U', repmat(u0, 1, pP));
     t0 = tic;
     [~, info] = o.step(x0, zeros(6, 1), 'InitialGuess', guess, 'InputPrevious', u0);
