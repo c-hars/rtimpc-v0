@@ -121,7 +121,7 @@ classdef rtimpc < handle
             'IRKNewtonIterations', [], ...    % 'irk': [] -> Newton to convergence; n -> exactly n iterations per step (acados: 3)
             'SQPMaxIter',          1, ...     % 1 = RTI
             'HessianApproximation', 'gauss-newton', ... % 'gauss-newton' | 'exact'; cf. hessian_approx in acados
-            'FiniteDifferenceType', 'central', ... % derivatives not supplied: 'forward' | 'central'; cf. FiniteDifferenceType in fmincon
+            'FiniteDifferenceType', 'central', ... % derivatives not supplied: 'forward' | 'central' | 'complex-step' (complex-safe functions only); cf. FiniteDifferenceType in fmincon
             'Regularise',          'none', ... % QP Hessian blocks made positive definite: 'none' | 'project' | 'mirror' | 'gershgorin-lm' (see regularise_blocks) | 'project-reduced' (project_reduced_hessian)
             'RegulariseEpsilon',   1e-4, ...  % their smallest eigenvalue (acados's reg_epsilon)
             'RegulariseRate',      true, ...  % with input-rate terms: regularise the rate-augmented blocks over (x, u_prev, u), rate term included, as acados's augmented state (regularise_rate_blocks); false: the [x u] blocks before the rate term
@@ -1601,7 +1601,7 @@ classdef rtimpc < handle
         % Adds the second-order terms Gauss-Newton leaves out (the exact Hessian of the Lagrangian)
             nx = obj.nx;  nu = obj.nu;  M = numel(d);
             ng = size(lam.lg, 1);
-            fdt = obj.Optimisation.FiniteDifferenceType;  central = strcmp(fdt, 'central');
+            fdt = obj.Optimisation.FiniteDifferenceType;  central = ismember(fdt, {'central', 'complex-step'});
             hx = fd_step();  hu = hx * su;
             hs = obj.Hessian;
             if ~isempty(hs.IntervalFcn)
@@ -2889,6 +2889,7 @@ function J = fd_jacobian(f, z)
 end
 
 function J = fd_partial(f, z, fdt, f0)
+    if strcmp(fdt, 'complex-step'), J = cs_partial(f, z); return, end
     h = fd_step();  n = numel(z);  central = strcmp(fdt, 'central');
     if nargin < 4 || isempty(f0), f0 = f(z); end
     J = zeros(numel(f0), n);
@@ -2913,6 +2914,7 @@ function [l, g, H] = cost_derivatives(F, k, z, fdt)
         case 2, [l, g] = F(z);  g = g(:);  G = @(v) second_output(F, v);
         otherwise, l = F(z);  G = @(v) fd_partial(F, v, fdt)';  g = fd_partial(F, z, fdt, l)';
     end
+    if strcmp(fdt, 'complex-step'), fdt = 'central'; end
     H = fd_partial(G, z, fdt, g);  H = (H + H') / 2;
 end
 
@@ -2963,7 +2965,7 @@ function g = pc_max(gc, ng)
 end
 
 function J = cs_partial(F, v)
-% Jacobian of F at v by complex steps (exact to round-off for analytic F; rtimpc.dae_reduce)
+% Jacobian of F at v by complex steps (exact to round-off for analytic F)
     h = 1e-30;  v = v(:);  F0 = F(v);  J = zeros(numel(F0), numel(v));
     for j = 1:numel(v), e = zeros(numel(v), 1);  e(j) = 1i * h;  J(:, j) = imag(F(v + e)) / h; end
 end
