@@ -121,6 +121,7 @@ classdef rtimpc < handle
             'IRKNewtonIterations', [], ...    % 'irk': [] -> Newton to convergence; n -> exactly n iterations per step (acados: 3)
             'SQPMaxIter',          1, ...     % 1 = RTI
             'HessianApproximation', 'gauss-newton', ... % 'gauss-newton' | 'exact'; cf. hessian_approx in acados
+            'FiniteDifferenceType', 'central', ... % derivatives not supplied: 'forward' | 'central'; cf. FiniteDifferenceType in fmincon
             'Regularise',          'none', ... % QP Hessian blocks made positive definite: 'none' | 'project' | 'mirror' | 'gershgorin-lm' (see regularise_blocks) | 'project-reduced' (project_reduced_hessian)
             'RegulariseEpsilon',   1e-4, ...  % their smallest eigenvalue (acados's reg_epsilon)
             'RegulariseRate',      true, ...  % with input-rate terms: regularise the rate-augmented blocks over (x, u_prev, u), rate term included, as acados's augmented state (regularise_rate_blocks); false: the [x u] blocks before the rate term
@@ -443,6 +444,7 @@ classdef rtimpc < handle
             obj.FunnelNow = [];   % Globalisation 'funnel': initialised at the step's first line search
             step_norm = NaN;
             exact = strcmpi(op.HessianApproximation, 'exact');
+            fdt = op.FiniteDifferenceType;
             hs = obj.Hessian;
             ggn = ~exact && (~isempty(hs.PathConstraintFcn) || ~isempty(hs.TerminalConstraintFcn) || ~isempty(hs.InitialConstraintFcn));
             if exact && ~isempty(G.pts)
@@ -598,7 +600,7 @@ classdef rtimpc < handle
                         if vec
                             l = L(i);  g = Gs(:,i);  H = Hs(:,:,i);
                         else
-                            [l, g, H] = cost_derivatives(@(z) ucall(sf, 3, obj.node_p(i), z(ix), z(iu), ref(:,i)), kc, [Xb(:,i); Ub(:,i)]);
+                            [l, g, H] = cost_derivatives(@(z) ucall(sf, 3, obj.node_p(i), z(ix), z(iu), ref(:,i)), kc, [Xb(:,i); Ub(:,i)], fdt);
                             if numel(g) ~= nz || ~isequal(size(H), [nz, nz])
                                 error('rtimpc:StageCostFcn', 'Weights.StageCostFcn must return a gradient in [x; u] (nx + nu = %d) and its square Hessian.', nz)
                             end
@@ -622,7 +624,7 @@ classdef rtimpc < handle
                         n = nx;  if kc == 2, [~, g2] = ucall(tcf, 3, pN, Xb(:,M+1), Ub(:,M), ref(:,M));  n = numel(g2); end
                         if n > nx, F = @(z) ucall(tcf, 3, pN, z(1:nx), z(nx+1:end), ref(:,M)); else, F = @(z) ucall(tcf, 3, pN, z, Ub(:,M), ref(:,M)); end
                         zN = [Xb(:,M+1); Ub(:,M)];
-                        [Vf, gf, Hf] = cost_derivatives(F, kc, zN(1:n));
+                        [Vf, gf, Hf] = cost_derivatives(F, kc, zN(1:n), fdt);
                     end
                     if ~ismember(numel(gf), [nx, nx + nu]) || ~isequal(size(Hf), numel(gf) * [1 1])
                         error('rtimpc:TerminalCostFcn', 'Weights.TerminalCostFcn must return a gradient in x_N (nx = %d) or in [x_N; u_last] (nx + nu = %d), and its square Hessian.', nx, nx + nu)
@@ -1033,7 +1035,7 @@ classdef rtimpc < handle
             end
             if ~isempty(hs.TerminalConstraintFcn) && ~isempty(mdl.TerminalConstraintFcn)
                 ng = numel(ucall(mdl.TerminalConstraintFcn, 1, p, x));  w = (1:ng)' / ng;
-                Jt = @(v) constraint_jacobian(@(a, ~) ucall(mdl.TerminalConstraintFcn, 1, p, a), pwrap(jac.TerminalConstraintFcn, 1, p), v, zeros(0, 1));
+                Jt = @(v) constraint_jacobian(@(a, ~) ucall(mdl.TerminalConstraintFcn, 1, p, a), pwrap(jac.TerminalConstraintFcn, 1, p), v, zeros(0, 1), 'central');
                 Hfd = fd_jacobian(@(v) Jt(v)' * w, x);
                 report.TerminalConstraintHessian = rel(ucall(hs.TerminalConstraintFcn, 2, p, x, w), (Hfd + Hfd') / 2);
             end
@@ -1098,7 +1100,7 @@ classdef rtimpc < handle
                 [f, A, B] = obj.Model.StateFcn(a{:});
             elseif isempty(obj.Jacobian.StateFcn)
                 f = obj.Model.StateFcn(a{:});
-                [A, B] = fd_xu(@(z, v) obj.Model.StateFcn(z, v, a{3:end}), x, u);
+                [A, B] = fd_xu(@(z, v) obj.Model.StateFcn(z, v, a{3:end}), x, u, obj.Optimisation.FiniteDifferenceType, f);
             else
                 f = obj.Model.StateFcn(a{:});
                 [A, B] = obj.Jacobian.StateFcn(a{:});
@@ -1141,7 +1143,7 @@ classdef rtimpc < handle
                 hN = obj.Model.TerminalOutputFcn;
                 y = ucall(hN, 1, p, x);
                 if nargout < 2, return, end
-                if isempty(obj.Jacobian.TerminalOutputFcn), C = fd_jacobian(@(z) ucall(hN, 1, p, z), x);
+                if isempty(obj.Jacobian.TerminalOutputFcn), C = fd_partial(@(z) ucall(hN, 1, p, z), x, obj.Optimisation.FiniteDifferenceType, y);
                 else, C = ucall(obj.Jacobian.TerminalOutputFcn, 1, p, x);
                 end
                 D = zeros(numel(y), obj.nu);
@@ -1154,7 +1156,7 @@ classdef rtimpc < handle
             y = ucall(obj.Model.OutputFcn, 2, p, x, u);
             if nargout < 2, return, end
             if isempty(obj.Jacobian.OutputFcn)
-                [C, D] = fd_xu(@(z, v) ucall(obj.Model.OutputFcn, 2, p, z, v), x, u);
+                [C, D] = fd_xu(@(z, v) ucall(obj.Model.OutputFcn, 2, p, z, v), x, u, obj.Optimisation.FiniteDifferenceType, y);
             else
                 if nargin < 4 || isempty(hasD), hasD = output_has_D(obj, x, u, p); end
                 if hasD
@@ -1374,7 +1376,8 @@ classdef rtimpc < handle
                     Ff = @(z, v) obj.Model.StateFcn(z, v, p);
                     if ~isempty(Fj), Fj = @(z, v) obj.Jacobian.StateFcn(z, v, p); end
                 end
-                fm = @(x, u) f_and_jacobian(Ff, Fj, x, u);
+                fdt = obj.Optimisation.FiniteDifferenceType;
+                fm = @(x, u) f_and_jacobian(Ff, Fj, x, u, fdt);
             end
             x1 = x0;
             if need_sens, A = I; B = zeros(nx, obj.nu); end
@@ -1598,7 +1601,8 @@ classdef rtimpc < handle
         % Adds the second-order terms Gauss-Newton leaves out (the exact Hessian of the Lagrangian)
             nx = obj.nx;  nu = obj.nu;  M = numel(d);
             ng = size(lam.lg, 1);
-            hx = 1e-5;  hu = 1e-5 * su;
+            fdt = obj.Optimisation.FiniteDifferenceType;  central = strcmp(fdt, 'central');
+            hx = fd_step();  hu = hx * su;
             hs = obj.Hessian;
             if ~isempty(hs.IntervalFcn)
                 Pi = lam.pi(:, 2:M+1);
@@ -1639,13 +1643,18 @@ classdef rtimpc < handle
                 if kd == 2 && ~isempty(rt), H = H + ucall(hs.TerminalConstraintFcn, 2, obj.node_p(i), x, lam.lg(rt, i)); end
                 if ~isempty(p) || ~isempty(Wi) || ~isempty(l)
                     Hd = zeros(nz);
+                    if ~central, g0 = stage_gradient(x, u); end
                     for j = 1:nx
                         e = zeros(nx, 1);  e(j) = hx;
-                        Hd(:,j) = (stage_gradient(x + e, u) - stage_gradient(x - e, u)) / (2 * hx);
+                        if central, Hd(:,j) = (stage_gradient(x + e, u) - stage_gradient(x - e, u)) / (2 * hx);
+                        else,       Hd(:,j) = (stage_gradient(x + e, u) - g0) / hx;
+                        end
                     end
                     for j = 1:nz-nx
                         e = zeros(nu, 1);  e(j) = hu(j);
-                        Hd(:,nx+j) = (stage_gradient(x, u + e) - stage_gradient(x, u - e)) / (2 * hu(j));
+                        if central, Hd(:,nx+j) = (stage_gradient(x, u + e) - stage_gradient(x, u - e)) / (2 * hu(j));
+                        else,       Hd(:,nx+j) = (stage_gradient(x, u + e) - g0) / hu(j);
+                        end
                     end
                     H = H + Hd;
                 elseif ~any(H(:))
@@ -2084,7 +2093,7 @@ classdef rtimpc < handle
                     gp = zeros(gc.ngp, 1);  Cp = zeros(gc.ngp, nx);  Dp = zeros(gc.ngp, nu);
                 else
                     gp = ucall(mdl.PathConstraintFcn, 2, p, x, u);
-                    if jac, [Cp, Dp] = constraint_jacobian(@(z, v) ucall(mdl.PathConstraintFcn, 2, p, z, v), pwrap(jf.PathConstraintFcn, 2, p), x, u); end
+                    if jac, [Cp, Dp] = constraint_jacobian(@(z, v) ucall(mdl.PathConstraintFcn, 2, p, z, v), pwrap(jf.PathConstraintFcn, 2, p), x, u, obj.Optimisation.FiniteDifferenceType); end
                 end
                 g = [g; gp(:)];
                 if jac, C = [C; Cp];  D = [D; Dp]; end
@@ -2092,7 +2101,7 @@ classdef rtimpc < handle
             if gc.ngt > 0
                 if kind == 2
                     gt = ucall(mdl.TerminalConstraintFcn, 1, p, x);
-                    if jac, Ct = constraint_jacobian(@(z, ~) ucall(mdl.TerminalConstraintFcn, 1, p, z), pwrap(jf.TerminalConstraintFcn, 1, p), x, zeros(0, 1)); end
+                    if jac, Ct = constraint_jacobian(@(z, ~) ucall(mdl.TerminalConstraintFcn, 1, p, z), pwrap(jf.TerminalConstraintFcn, 1, p), x, zeros(0, 1), obj.Optimisation.FiniteDifferenceType); end
                 else
                     gt = zeros(gc.ngt, 1);  Ct = zeros(gc.ngt, nx);
                 end
@@ -2102,7 +2111,7 @@ classdef rtimpc < handle
             if gc.ng0 > 0
                 if kind == 0
                     g0 = ucall(mdl.InitialConstraintFcn, 2, p, x, u);
-                    if jac, [C0, D0] = constraint_jacobian(@(z, v) ucall(mdl.InitialConstraintFcn, 2, p, z, v), pwrap(jf.InitialConstraintFcn, 2, p), x, u); end
+                    if jac, [C0, D0] = constraint_jacobian(@(z, v) ucall(mdl.InitialConstraintFcn, 2, p, z, v), pwrap(jf.InitialConstraintFcn, 2, p), x, u, obj.Optimisation.FiniteDifferenceType); end
                 else
                     g0 = zeros(gc.ng0, 1);  C0 = zeros(gc.ng0, nx);  D0 = zeros(gc.ng0, nu);
                 end
@@ -2814,10 +2823,10 @@ function g = pwrap(J, n, p)
     if isempty(J), g = J; else, g = @(varargin) ucall(J, n, p, varargin{:}); end
 end
 
-function [f, A, B] = f_and_jacobian(Ff, Fj, x, u)
+function [f, A, B] = f_and_jacobian(Ff, Fj, x, u, fdt)
     f = Ff(x, u);
     if nargout < 2, return, end
-    if isempty(Fj), [A, B] = fd_xu(Ff, x, u); else, [A, B] = Fj(x, u); end
+    if isempty(Fj), [A, B] = fd_xu(Ff, x, u, fdt, f); else, [A, B] = Fj(x, u); end
 end
 
 function RE = rate_times(R, E)
@@ -2866,37 +2875,45 @@ function [fq, hard] = feasibility_qp(ocp)
     hard.n = nnz(hard.xl) + nnz(hard.xu) + nnz(hard.gl) + nnz(hard.gu);
 end
 
-function [C, D] = constraint_jacobian(f, J, x, u)
+function [C, D] = constraint_jacobian(f, J, x, u, fdt)
     if ~isempty(J)
         if isempty(u), C = J(x); D = zeros(size(C, 1), 0); else, [C, D] = J(x, u); end
         return
     end
-    [C, D] = fd_xu(f, x, u);
+    [C, D] = fd_xu(f, x, u, fdt, f(x, u));
 end
 
 function J = fd_jacobian(f, z)
 % Jacobian of f at z by central differences (validate)
-    h = fd_step();  f0 = f(z);  J = zeros(numel(f0), numel(z));
-    for j = 1:numel(z)
-        e = zeros(numel(z), 1);  e(j) = h;
-        J(:, j) = (reshape(f(z + e), [], 1) - reshape(f(z - e), [], 1)) / (2 * h);
+    J = fd_partial(f, z, 'central');
+end
+
+function J = fd_partial(f, z, fdt, f0)
+    h = fd_step();  n = numel(z);  central = strcmp(fdt, 'central');
+    if nargin < 4 || isempty(f0), f0 = f(z); end
+    J = zeros(numel(f0), n);
+    for j = 1:n
+        e = zeros(n, 1);  e(j) = h;
+        if central, J(:, j) = (reshape(f(z + e), [], 1) - reshape(f(z - e), [], 1)) / (2 * h);
+        else,       J(:, j) = (reshape(f(z + e), [], 1) - f0(:)) / h;
+        end
     end
 end
 
-function [Jx, Ju] = fd_xu(f, x, u)
+function [Jx, Ju] = fd_xu(f, x, u, fdt, f0)
     nx = numel(x);
-    J = fd_jacobian(@(z) f(z(1:nx), z(nx+1:end)), [x; u]);
+    J = fd_partial(@(z) f(z(1:nx), z(nx+1:end)), [x; u], fdt, f0);
     Jx = J(:, 1:nx);  Ju = J(:, nx+1:end);
 end
 
-function [l, g, H] = cost_derivatives(F, k, z)
+function [l, g, H] = cost_derivatives(F, k, z, fdt)
 % F returns the first k of [value, gradient, Hessian]; finite differences give the rest
     switch k
         case 3, [l, g, H] = F(z);  g = g(:);  return
         case 2, [l, g] = F(z);  g = g(:);  G = @(v) second_output(F, v);
-        otherwise, l = F(z);  G = @(v) fd_jacobian(F, v)';  g = fd_jacobian(F, z)';
+        otherwise, l = F(z);  G = @(v) fd_partial(F, v, fdt)';  g = fd_partial(F, z, fdt, l)';
     end
-    H = fd_jacobian(G, z);  H = (H + H') / 2;
+    H = fd_partial(G, z, fdt, g);  H = (H + H') / 2;
 end
 
 function g = second_output(f, v)
@@ -2914,7 +2931,7 @@ function v = interval_adjoint(obj, z, p, w)
 end
 
 function v = constraint_adjoint(f, J, z, nx, w)
-    [C, D] = constraint_jacobian(f, J, z(1:nx), z(nx+1:end));
+    [C, D] = constraint_jacobian(f, J, z(1:nx), z(nx+1:end), 'central');
     v = [C' * w; D' * w];
 end
 
