@@ -61,9 +61,7 @@ which, at each SQP step, the solver closes to first order.
 
 **Integration.** $F$ uses a fixed-step integrator, with the input held over each interval: RK4 (the default), the implicit trapezoidal rule, or collocation (Gauss-Legendre or Radau IIA) for stiff models. An interval may be split into several substeps.
 
-**Sensitivities.** The derivatives of $F$ are the exact derivatives of the integration scheme, computed from the user-supplied Jacobians of $f$.
-
-> The Jacobians are user functions. Analytic or symbolic expressions are best, though numerical differentiation also works.
+**Sensitivities.** The derivatives of $F$ come from differentiating the integrator, and are computed via the Jacobians of $f$ – numerical differentiation (finite differences) is used when expressions for the latter are not provided.
 
 ## 3. SQP
 
