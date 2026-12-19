@@ -1,6 +1,7 @@
 function cost = solve_ipopt(p)
 % Needs CasADi on the path (casadi.org)
-    nx = size(p.Qy, 1);  nu = size(p.R, 1);
+    p = set_problem_defaults(p);
+    nx = numel(p.x0);  nu = numel(p.u_min);
     opti = casadi.Opti();
     X = opti.variable(nx, p.N + 1);
     U = opti.variable(nu, p.N);
@@ -8,10 +9,13 @@ function cost = solve_ipopt(p)
     opti.subject_to(X(:, 1) == p.x0)
     for i = 1:p.N
         if i > 1, J = J + X(:, i)' * p.Qy * X(:, i); end
-        J = J + (U(:, i) - p.u_ref)' * p.R * (U(:, i) - p.u_ref);
+        J = J + (U(:, i) - p.u_ref)' * p.R * (U(:, i) - p.u_ref) + p.r' * U(:, i);
         opti.subject_to(X(:, i+1) == rk4(p.dynamics, X(:, i), U(:, i), p.Ts))
-        opti.subject_to(p.umin <= U(:, i) <= p.umax)
+        opti.subject_to(U(:, i) >= p.u_min)
+        opti.subject_to(U(:, i) <= p.u_max)
+        for j = find(isfinite(p.x_min))', opti.subject_to(X(j, i+1) >= p.x_min(j)), end
     end
+    if ~isempty(p.x_end), opti.subject_to(X(:, end) == p.x_end), end
     opti.minimize(J)
     opti.set_initial(X, p.x_guess)
     opti.set_initial(U, repmat(p.u_ref, 1, p.N))
