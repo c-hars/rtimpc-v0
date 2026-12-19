@@ -32,7 +32,7 @@ classdef test_multiple_steps < matlab.unittest.TestCase
                 cost = cost + step_cost(p, x, u);
                 x = nmpc.simulate(x, u);
             end
-            test.verifyEqual(cost, expected, 'RelTol', test.CostTol)
+            test.verifyEqual(cost, expected, 'RelTol', test.CostTol, cost_message(cost, expected, test.CostTol))
         end
     end
 end
