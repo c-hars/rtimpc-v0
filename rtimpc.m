@@ -161,7 +161,7 @@ classdef rtimpc < handle
             'DelayCompensation',   false, ... % true: input applied one sample after measuring (plan from the predicted state)
             'DecimationFactors',   [], ...    % e.g. [1 5]: coarse shooting intervals of d*Ts further out ([] -> none)
             'StepsPerTier',        [], ...    % blocks per near tier ([] -> largest factor); grid as SD-OPT's
-            'IntervalSamples',     [], ...    % e.g. [1 2 2 2]: samples per shooting interval, nearest first, summing to the horizon (exclusive with DecimationFactors)
+            'IntervalLengths',     [], ...    % e.g. [1 2 2 2]: length of each shooting interval in steps of Ts, nearest first, summing to PredictionHorizon (exclusive with DecimationFactors)
             'CostDiscretisation',  'euler', ...% coarse intervals: 'euler' (cost at the node x its length) | 'integrator' (at each integration step)
             'InfeasibleQP',        'byrd-omojokun', ... % after an unsolved QP: feasibility QP + relaxed QP (acados's SQP_WITH_FEASIBLE_QP direction) | 'none'
             'InfeasibleQPSticky',  false, ... % false: the plain QP first at every iteration, the pair only when it fails; true: two QPs per iteration for the rest of the step (as acados)
@@ -1229,15 +1229,15 @@ classdef rtimpc < handle
 
         function d = horizon_grid(obj, N)
         % Shooting-interval lengths in fine samples (summing to N), nearest first: fine remainder samples, then StepsPerTier blocks per near tier, then the far tier, which takes the rest (SD-OPT's build_horizon_grid; a shorter N truncates it progressively). No decimation:
-        % all ones. IntervalSamples gives the grid explicitly instead; a shorter N keeps its first N samples (the interval crossing N is clipped).
-            iv = obj.Optimisation.IntervalSamples;
+        % all ones. IntervalLengths gives the grid explicitly instead; a shorter N keeps its first N samples (the interval crossing N is clipped).
+            iv = obj.Optimisation.IntervalLengths;
             if ~isempty(iv)
                 iv = iv(:)';
                 if ~isempty(obj.Optimisation.DecimationFactors) || ~isempty(obj.Optimisation.StepsPerTier)
-                    error('rtimpc:IntervalSamples', 'Set either IntervalSamples or DecimationFactors/StepsPerTier, not both.')
+                    error('rtimpc:IntervalLengths', 'Set either IntervalLengths or DecimationFactors/StepsPerTier, not both.')
                 end
                 if any(iv < 1 | iv ~= round(iv)) || sum(iv) ~= obj.PredictionHorizon
-                    error('rtimpc:IntervalSamples', 'IntervalSamples must be positive integers summing to the prediction horizon (%d samples); got sum %g.', ...
+                    error('rtimpc:IntervalLengths', 'IntervalLengths must be positive integers (steps of Ts) summing to PredictionHorizon (%d); got sum %g.', ...
                         obj.PredictionHorizon, sum(iv))
                 end
                 c = cumsum(iv);  k = find(c >= N, 1);
