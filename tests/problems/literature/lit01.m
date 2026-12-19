@@ -1,0 +1,19 @@
+function p = lit01()
+    p.name     = 'Chen-Allgöwer unstable system';
+    p.source   = 'Chen & Allgöwer (1998), "A quasi-infinite horizon nonlinear model predictive control scheme ..."';
+    p.dynamics = @lit01_dyn;
+    p.Ts       = 0.1;
+    p.N        = 15;
+    P          = [16.5926, 11.5926; 11.5926, 16.5926];
+    p.Qy       = p.Ts * 0.5 * eye(2);
+    p.Qyf      = P;
+    p.R        = p.Ts * 1;
+    p.u_min    = -2;
+    p.u_max    = 2;
+    p.end_constr = @(x) x' * P * x;  % must end inside this ellipse, which makes the controller stable
+    p.end_min  = -Inf;
+    p.end_max  = 0.7;
+    p.x0       = [-0.523; 0.744];
+    p.x_guess  = p.x0 * linspace(1, 0, p.N + 1);  % straight line to the origin
+    p.options.HessianApproximation = 'exact';  % Gauss-Newton takes 80 iterations
+end

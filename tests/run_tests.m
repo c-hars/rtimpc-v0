@@ -40,7 +40,7 @@ end
 function [source, number] = split_name(problem)
     source = regexp(problem, '^[a-z]+', 'match', 'once');
     number = problem(numel(source)+1:end);
-    titles = struct('dompc', 'do-mpc', 'grampc', 'GRAMPC', 'matlab', 'MATLAB (MPC Toolbox)');
+    titles = struct('dompc', 'do-mpc', 'grampc', 'GRAMPC', 'lit', 'Literature', 'matlab', 'MATLAB (MPC Toolbox)');
     if isfield(titles, source), source = titles.(source); end
 end
 
