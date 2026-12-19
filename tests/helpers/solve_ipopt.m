@@ -3,40 +3,46 @@ function [cost, X, U] = solve_ipopt(p)
     p = set_problem_defaults(p);
     nx = numel(p.x0);  nu = numel(p.u_min);
     options = controller(p).Optimisation;
+    d = options.IntervalLengths;  % in steps of Ts
+    if isempty(d), d = ones(1, p.N); end
+    M = numel(d);
     opti = casadi.Opti();
-    X = opti.variable(nx, p.N + 1);
-    U = opti.variable(nu, p.N);
+    X = opti.variable(nx, M + 1);
+    U = opti.variable(nu, M);
     Y = p.C * X;
     y_ref = p.y_ref .* ones(1, p.N);  % one column per step
     opti.subject_to(X(:, 1) == p.x0)
     J = 0;
-    for i = 1:p.N
-        if i > 1, J = J + (Y(:, i) - y_ref(:, i-1))' * p.Qy * (Y(:, i) - y_ref(:, i-1)); end
-        J = J + (U(:, i) - p.u_ref)' * p.R * (U(:, i) - p.u_ref) + p.r' * U(:, i);
-        if p.is_continuous_time, x_next = integrate(opti, p.dynamics, X(:, i), U(:, i), p.Ts, options);
+    for i = 1:M
+        k = sum(d(1:i));  % steps from now to the end of this interval
+        if p.is_continuous_time, x_next = integrate(opti, p.dynamics, X(:, i), U(:, i), d(i) * p.Ts, options);
         else, x_next = p.dynamics(X(:, i), U(:, i)); end
         opti.subject_to(X(:, i+1) == x_next)
         opti.subject_to(U(:, i) >= p.u_min)
         opti.subject_to(U(:, i) <= p.u_max)
+        W = d(i) * p.Qy;
+        if i == M, W = W - p.Qy + p.Qyf; end
+        dy = Y(:, i+1) - y_ref(:, k);
+        du = U(:, i) - p.u_ref;
+        J = J + dy' * W * dy + d(i) * (du' * p.R * du + p.r' * U(:, i));
         slack = zeros(nx, 2);
         if isfinite(p.x_constr_penalty_L1)
             slack = opti.variable(nx, 2);
             opti.subject_to(slack(:) >= 0)
-            J = J + p.x_constr_penalty_L1 * sum(slack(:)) + p.x_constr_penalty_L2 * sum(slack(:).^2);
+            J = J + d(i) * (p.x_constr_penalty_L1 * sum(slack(:)) + p.x_constr_penalty_L2 * sum(slack(:).^2));
         end
-        for j = find(isfinite(p.x_min(:, i)))', opti.subject_to(X(j, i+1) >= p.x_min(j, i) - slack(j, 1)), end
-        for j = find(isfinite(p.x_max(:, i)))', opti.subject_to(X(j, i+1) <= p.x_max(j, i) + slack(j, 2)), end
+        for j = find(isfinite(p.x_min(:, k)))', opti.subject_to(X(j, i+1) >= p.x_min(j, k) - slack(j, 1)), end
+        for j = find(isfinite(p.x_max(:, k)))', opti.subject_to(X(j, i+1) <= p.x_max(j, k) + slack(j, 2)), end
     end
-    J = J + (Y(:, end) - y_ref(:, end))' * p.Qyf * (Y(:, end) - y_ref(:, end));
     if ~isempty(p.x_end), opti.subject_to(X(:, end) == p.x_end), end
     opti.minimize(J)
     opti.set_initial(X, p.x_guess)
-    opti.set_initial(U, repmat(p.u_ref, 1, p.N))
+    opti.set_initial(U, repmat(p.u_ref, 1, M))
     opti.solver('ipopt', struct('print_time', false), struct('print_level', 0, 'tol', 1e-10, 'bound_relax_factor', 0))
     solution = opti.solve();
     cost = solution.value(J);
     X = solution.value(X);
-    U = reshape(solution.value(U), nu, p.N);
+    U = reshape(solution.value(U), nu, M);
 end
 
 function x = integrate(opti, f, x, u, Ts, options)
