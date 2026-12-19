@@ -25,12 +25,17 @@ function [cost, X, U] = solve_ipopt(p)
         dy = Y(:, i+1) - y_ref(:, k);
         du = U(:, i) - p.u_ref;
         J = J + dy' * W * dy + d(i) * (du' * p.R * du + p.r' * U(:, i));
+        u_change = U(:, i);
+        if i > 1, u_change = U(:, i) - U(:, i-1); end
+        J = J + u_change' * p.R_rate * u_change;
+        if ~isempty(p.stage_cost), J = J + d(i) * p.stage_cost(X(:, i), U(:, i)); end
         J = J + d(i) * limit(opti, X(:, i+1), p.x_min(:, k), p.x_max(:, k), p.x_constr_penalty_L1, p.x_constr_penalty_L2);
         if i < M && ~isempty(p.path_constr)
             h = p.path_constr(X(:, i+1), U(:, i+1));
             J = J + d(i) * limit(opti, h, p.path_min, p.path_max, p.path_constr_penalty_L1, p.path_constr_penalty_L2);
         end
     end
+    if ~isempty(p.end_cost), J = J + p.end_cost(X(:, end)); end
     if ~isempty(p.x_end), opti.subject_to(X(:, end) == p.x_end), end
     opti.minimize(J)
     opti.set_initial(X, p.x_guess)
@@ -56,12 +61,12 @@ end
 
 function x = integrate(opti, f, x, u, Ts, options)
     rk4 = strcmp(options.Integrator, 'rk4');
-    irk = strcmp(options.Integrator, 'irk') && strcmp(options.IRKScheme, 'gauss-legendre');
-    if ~rk4 && ~irk, error('solve_ipopt supports rk4 and Gauss-Legendre irk.'), end
+    irk = strcmp(options.Integrator, 'irk');
+    if ~rk4 && ~irk, error('solve_ipopt supports rk4 and irk.'), end
     h = Ts / options.IntegratorSubsteps;
     for i = 1:options.IntegratorSubsteps
         if irk
-            [A, b] = gauss_legendre(options.IRKStages);
+            [A, b] = irk_coefficients(options.IRKScheme, options.IRKStages);
             K = opti.variable(size(x, 1), numel(b));
             for j = 1:numel(b), opti.subject_to(K(:, j) == f(x + h * K * A(j, :)', u)), end
             x = x + h * K * b';
@@ -75,10 +80,9 @@ function x = integrate(opti, f, x, u, Ts, options)
     end
 end
 
-function [A, b] = gauss_legendre(stages)
-    i = 1:stages-1;
-    d = i ./ sqrt(4*i.^2 - 1);
-    c = (1 + eig(diag(d, 1) + diag(d, -1))) / 2;
+function [A, b] = irk_coefficients(scheme, stages)
+    if strcmp(scheme, 'gauss-legendre'), scheme = 'legendre'; end  % CasADi's name for it
+    c = casadi.collocation_points(stages, scheme)';  % stage times, as fractions of the step
     j = 1:stages;
     A = (c.^j ./ j) / c.^(j-1);
     b = (1 ./ j) / c.^(j-1);
