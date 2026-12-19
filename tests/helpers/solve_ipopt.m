@@ -39,15 +39,15 @@ end
 
 function x = integrate(opti, f, x, u, Ts, options)
     rk4 = strcmp(options.Integrator, 'rk4');
-    irk = strcmp(options.Integrator, 'irk') && strcmp(options.IRKScheme, 'gauss-legendre') && options.IRKStages == 2;
-    if ~rk4 && ~irk, error('solve_ipopt supports rk4, and irk with 2 Gauss-Legendre stages.'), end
+    irk = strcmp(options.Integrator, 'irk') && strcmp(options.IRKScheme, 'gauss-legendre');
+    if ~rk4 && ~irk, error('solve_ipopt supports rk4 and Gauss-Legendre irk.'), end
     h = Ts / options.IntegratorSubsteps;
     for i = 1:options.IntegratorSubsteps
         if irk
-            K = opti.variable(size(x, 1), 2);
-            opti.subject_to(K(:, 1) == f(x + h * (K(:, 1)/4 + K(:, 2)*(1/4 - sqrt(3)/6)), u))
-            opti.subject_to(K(:, 2) == f(x + h * (K(:, 1)*(1/4 + sqrt(3)/6) + K(:, 2)/4), u))
-            x = x + h/2 * (K(:, 1) + K(:, 2));
+            [A, b] = gauss_legendre(options.IRKStages);
+            K = opti.variable(size(x, 1), numel(b));
+            for j = 1:numel(b), opti.subject_to(K(:, j) == f(x + h * K * A(j, :)', u)), end
+            x = x + h * K * b';
         else
             k1 = f(x, u);
             k2 = f(x + h/2 * k1, u);
@@ -56,4 +56,13 @@ function x = integrate(opti, f, x, u, Ts, options)
             x = x + h/6 * (k1 + 2*k2 + 2*k3 + k4);
         end
     end
+end
+
+function [A, b] = gauss_legendre(stages)
+    i = 1:stages-1;
+    d = i ./ sqrt(4*i.^2 - 1);
+    c = (1 + eig(diag(d, 1) + diag(d, -1))) / 2;
+    j = 1:stages;
+    A = (c.^j ./ j) / c.^(j-1);
+    b = (1 ./ j) / c.^(j-1);
 end
