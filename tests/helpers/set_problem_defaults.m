@@ -9,9 +9,12 @@ function p = set_problem_defaults(p)
     default.u_ref   = zeros(nu, 1);
     default.r       = zeros(nu, 1);
     default.x_min   = -Inf(nx, 1);
+    default.x_constr_penalty_L1 = Inf;  % penalty on breaking x_min (Inf: hard limit)
+    default.x_constr_penalty_L2 = 0;
     default.x_end   = [];
-    default.hessian = 'gauss-newton';
+    default.options = struct();  % solver settings, as in nmpc.Optimisation
     for f = fieldnames(default)'
         if ~isfield(p, f{1}), p.(f{1}) = default.(f{1}); end
     end
+    if size(p.x_min, 2) == 1, p.x_min = repmat(p.x_min, 1, p.N); end
 end

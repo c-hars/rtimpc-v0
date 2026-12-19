@@ -1,7 +1,7 @@
 classdef test_single_step < matlab.unittest.TestCase
 % test_single_step  Tests solver accuracy against a known solution (single solve, to convergence).
     properties (TestParameter)
-        problem = {'acados01', 'acados02', 'grampc01a', 'matlab01'}
+        problem = {'acados01', 'acados02', 'acados03', 'grampc01a', 'matlab01'}
     end
 
     properties (Constant)
@@ -22,7 +22,6 @@ classdef test_single_step < matlab.unittest.TestCase
             cost = feval([problem '_sol']);
             nmpc = controller(p);
             nmpc.Optimisation.FirstStepSQPMaxIter = test.MaxIter;
-            nmpc.Optimisation.HessianApproximation = p.hessian;
             nmpc.Optimisation.ComputeCost = true;
             guess = struct('X', p.x_guess, 'U', repmat(p.u_ref, 1, p.N));
             [~, info] = nmpc.step(p.x0, p.y_ref, 'InitialGuess', guess, 'InputReference', p.u_ref);
