@@ -20,6 +20,13 @@ function nmpc = controller(p)
     for f = fieldnames(p.options)'
         nmpc.Optimisation.(f{1}) = p.options.(f{1});
     end
+    if ~isempty(p.path_constr)
+        nmpc.Model.PathConstraintFcn = p.path_constr;
+        nmpc.Constraints.PathConstraintMin = p.path_min;
+        nmpc.Constraints.PathConstraintMax = p.path_max;
+        nmpc.Constraints.PathConstraintPenaltyL1 = p.path_constr_penalty_L1;
+        nmpc.Constraints.PathConstraintPenaltyL2 = p.path_constr_penalty_L2;
+    end
     if ~isempty(p.x_end)
         nmpc.Model.TerminalConstraintFcn = @(x) x - p.x_end;
         nmpc.Constraints.TerminalConstraintMin = zeros(nx, 1);

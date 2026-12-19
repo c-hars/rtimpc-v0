@@ -1,0 +1,21 @@
+function p = acados08()
+    p.name     = 'Race car on a track';
+    p.source   = 'problem taken from acados (examples/acados_python/race_cars)';
+    p.dynamics = @acados08_dyn;
+    p.Ts       = 0.02;
+    p.N        = 50;
+    p.Qy       = 1/2 * diag([1e-1, 1e-8, 1e-8, 1e-8, 1e-3, 5e-3]);
+    p.Qyf      = p.Ts/2 * diag([5, 10, 1e-8, 1e-8, 5e-3, 2e-3]);
+    p.R        = 1/2 * diag([1e-3, 5e-3]);
+    p.u_min    = [-10; -2];
+    p.u_max    = [10; 2];
+    p.path_constr = @acados08_path;
+    p.path_min = [-4; -4; -0.12; -1; -0.4];
+    p.path_max = [4; 4; 0.12; 1; 0.4];
+    p.path_constr_penalty_L1 = p.Ts * 100;
+    p.path_constr_penalty_L2 = p.Ts/2 * 1;
+    p.x0       = [-2; 0; 0; 0; 0; 0];  % at rest, 2 m before the start line
+    p.y_ref    = [p.x0(1) + 3 * (1:p.N) / p.N; zeros(5, p.N)];  % 3 m in 1 s: as far as it can get
+    p.x_guess  = repmat(p.x0, 1, p.N + 1);
+    p.options.IntegratorSubsteps = 3;
+end
