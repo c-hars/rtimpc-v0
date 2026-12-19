@@ -37,6 +37,7 @@ function [cost, X, U] = solve_ipopt(p)
     end
     if ~isempty(p.end_cost), J = J + p.end_cost(X(:, end)); end
     if ~isempty(p.x_end), opti.subject_to(X(:, end) == p.x_end), end
+    if ~isempty(p.end_constr), limit(opti, p.end_constr(X(:, end)), p.end_min, p.end_max, Inf, 0); end
     opti.minimize(J)
     opti.set_initial(X, p.x_guess)
     opti.set_initial(U, repmat(p.u_ref, 1, M))

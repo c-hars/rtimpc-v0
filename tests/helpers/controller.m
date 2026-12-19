@@ -36,4 +36,10 @@ function nmpc = controller(p)
         nmpc.Constraints.TerminalConstraintMax = zeros(nx, 1);
         nmpc.Constraints.TerminalConstraintPenaltyL1 = Inf;
     end
+    if ~isempty(p.end_constr)
+        nmpc.Model.TerminalConstraintFcn = p.end_constr;
+        nmpc.Constraints.TerminalConstraintMin = p.end_min;
+        nmpc.Constraints.TerminalConstraintMax = p.end_max;
+        nmpc.Constraints.TerminalConstraintPenaltyL1 = Inf;
+    end
 end
