@@ -1,8 +1,11 @@
 function p = set_problem_defaults(p)
     nx = numel(p.x0);  nu = numel(p.u_min);
-    default.Qy      = zeros(nx);
-    default.Qyf     = zeros(nx);
+    if ~isfield(p, 'C'), p.C = eye(nx); end  % outputs y = C x
+    ny = size(p.C, 1);
+    default.Qy      = zeros(ny);
+    default.Qyf     = zeros(ny);
     default.R       = zeros(nu);
+    default.y_ref   = zeros(ny, 1);
     default.u_ref   = zeros(nu, 1);
     default.r       = zeros(nu, 1);
     default.x_min   = -Inf(nx, 1);

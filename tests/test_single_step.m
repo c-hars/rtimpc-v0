@@ -25,7 +25,7 @@ classdef test_single_step < matlab.unittest.TestCase
             nmpc.Optimisation.HessianApproximation = p.hessian;
             nmpc.Optimisation.ComputeCost = true;
             guess = struct('X', p.x_guess, 'U', repmat(p.u_ref, 1, p.N));
-            [~, info] = nmpc.step(p.x0, zeros(nmpc.ny, 1), 'InitialGuess', guess, 'InputReference', p.u_ref);
+            [~, info] = nmpc.step(p.x0, p.y_ref, 'InitialGuess', guess, 'InputReference', p.u_ref);
             test.verifyEqual(info.ExitFlag, 1, 'rtimpc did not converge')
             test.verifyEqual(info.Cost, cost, 'RelTol', test.CostTol)
         end
@@ -34,10 +34,12 @@ end
 
 function nmpc = controller(p)
     nx = numel(p.x0);
-    nmpc = rtimpc(nx=nx, nu=numel(p.u_min), ny=nx);
+    nmpc = rtimpc(nx=nx, nu=numel(p.u_min), ny=size(p.C, 1));
     nmpc.Ts = p.Ts;
     nmpc.PredictionHorizon = p.N;
     nmpc.Model.StateFcn = p.dynamics;
+    nmpc.Model.OutputFcn = @(x, u) p.C * x;
+    nmpc.Jacobian.OutputFcn = @(x, u) p.C;
     nmpc.Weights.Qy = p.Qy;
     nmpc.Weights.Qyf = p.Qyf;
     nmpc.Weights.R = p.R;
