@@ -7,30 +7,30 @@ function [cost, X, U] = solve_ipopt(p)
     X = opti.variable(nx, p.N + 1);
     U = opti.variable(nu, p.N);
     Y = p.C * X;
+    y_ref = p.y_ref .* ones(1, p.N);  % one column per step
     opti.subject_to(X(:, 1) == p.x0)
     J = 0;
     for i = 1:p.N
-        if i > 1, J = J + (Y(:, i) - p.y_ref)' * p.Qy * (Y(:, i) - p.y_ref); end
+        if i > 1, J = J + (Y(:, i) - y_ref(:, i-1))' * p.Qy * (Y(:, i) - y_ref(:, i-1)); end
         J = J + (U(:, i) - p.u_ref)' * p.R * (U(:, i) - p.u_ref) + p.r' * U(:, i);
         opti.subject_to(X(:, i+1) == integrate(opti, p.dynamics, X(:, i), U(:, i), p.Ts, options))
         opti.subject_to(U(:, i) >= p.u_min)
         opti.subject_to(U(:, i) <= p.u_max)
-        for j = find(isfinite(p.x_min(:, i)))'
-            slack = 0;
-            if isfinite(p.x_constr_penalty_L1)
-                slack = opti.variable();
-                opti.subject_to(slack >= 0)
-                J = J + p.x_constr_penalty_L1 * slack + p.x_constr_penalty_L2 * slack^2;
-            end
-            opti.subject_to(X(j, i+1) >= p.x_min(j, i) - slack)
+        slack = zeros(nx, 2);
+        if isfinite(p.x_constr_penalty_L1)
+            slack = opti.variable(nx, 2);
+            opti.subject_to(slack(:) >= 0)
+            J = J + p.x_constr_penalty_L1 * sum(slack(:)) + p.x_constr_penalty_L2 * sum(slack(:).^2);
         end
+        for j = find(isfinite(p.x_min(:, i)))', opti.subject_to(X(j, i+1) >= p.x_min(j, i) - slack(j, 1)), end
+        for j = find(isfinite(p.x_max(:, i)))', opti.subject_to(X(j, i+1) <= p.x_max(j, i) + slack(j, 2)), end
     end
-    J = J + (Y(:, end) - p.y_ref)' * p.Qyf * (Y(:, end) - p.y_ref);
+    J = J + (Y(:, end) - y_ref(:, end))' * p.Qyf * (Y(:, end) - y_ref(:, end));
     if ~isempty(p.x_end), opti.subject_to(X(:, end) == p.x_end), end
     opti.minimize(J)
     opti.set_initial(X, p.x_guess)
     opti.set_initial(U, repmat(p.u_ref, 1, p.N))
-    opti.solver('ipopt', struct('print_time', false), struct('print_level', 0, 'tol', 1e-10))
+    opti.solver('ipopt', struct('print_time', false), struct('print_level', 0, 'tol', 1e-10, 'bound_relax_factor', 0))
     solution = opti.solve();
     cost = solution.value(J);
     X = solution.value(X);

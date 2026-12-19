@@ -1,0 +1,19 @@
+function p = acados05()
+    p.name     = 'F-8 jet tracking an angle of attack';
+    p.source   = 'problem taken from acados (examples/acados_matlab_octave/control_rates)';
+    p.dynamics = @acados05_dyn;
+    p.Ts       = 0.01;
+    p.N        = 100;
+    p.C        = [eye(3), zeros(3, 1)];  % no cost on the elevator angle
+    p.Qy       = p.Ts/2 * diag([10, 0.1, 1]);
+    p.Qyf      = 1/2 * diag([10, 0.1, 1]);
+    p.R        = p.Ts/2 * 0.01;
+    p.u_min    = -0.3;  % elevator rate
+    p.u_max    = 0.5;
+    p.x_min    = [repmat([-0.2; -1; -1; -0.3], 1, p.N-1), -Inf(4, 1)];  % not at the last point, as in acados
+    p.x_max    = [repmat([0.4; 1; 1; 0.5], 1, p.N-1), Inf(4, 1)];
+    p.x0       = [0.1; 0; 0; 0];
+    t          = (1:p.N) * p.Ts;
+    p.y_ref    = [0.4 * (-0.5 ./ (1 + exp(t/0.1 - 0.8)) + 1 ./ (1 + exp(t/0.1 - 30)) - 0.4); zeros(2, p.N)];
+    p.x_guess  = repmat(p.x0, 1, p.N + 1);
+end

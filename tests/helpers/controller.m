@@ -13,6 +13,7 @@ function nmpc = controller(p)
     nmpc.Constraints.InputMin = p.u_min;
     nmpc.Constraints.InputMax = p.u_max;
     nmpc.Constraints.StateMin = p.x_min;
+    nmpc.Constraints.StateMax = p.x_max;
     nmpc.Constraints.StatePenaltyL1 = p.x_constr_penalty_L1;
     nmpc.Constraints.StatePenaltyL2 = p.x_constr_penalty_L2;
     for f = fieldnames(p.options)'
