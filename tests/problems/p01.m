@@ -1,6 +1,6 @@
 function p = p01()
     p.name     = 'Pendulum swing-up';
-    p.source   = 'acados, pendulum_on_cart_model';
+    p.source   = 'problem taken from acados (pendulum_on_cart_model)';
     p.dynamics = @p01_dyn;
     p.Ts       = 0.01;
     p.N        = 100;
@@ -10,5 +10,5 @@ function p = p01()
     p.umin     = -80;
     p.umax     = 80;
     p.x0       = [0; pi; 0; 0];
-    p.x_guess  = p.x0 * linspace(1, 0, p.N + 1);   % straight line to upright
+    p.x_guess  = p.x0 * linspace(1, 0, p.N + 1);  % straight line to upright
 end
