@@ -1,7 +1,7 @@
-function p = p04()
+function p = acados02()
     p.name     = 'Chemical reactor (CSTR) start-up';
     p.source   = 'problem taken from acados (examples/acados_python/cstr)';
-    p.dynamics = @p04_dyn;
+    p.dynamics = @acados02_dyn;
     p.Ts       = 0.25;  % minutes
     p.N        = 16;
     p.y_ref    = [0.878; 324.5; 0.659];  % operating point

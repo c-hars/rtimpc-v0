@@ -1,7 +1,7 @@
-function p = p02a()
+function p = grampc01a()
     p.name     = 'Quadrotor flying towards hover';
     p.source   = 'problem taken from GRAMPC (examples/Quadrotor)';
-    p.dynamics = @p02_dyn;
+    p.dynamics = @grampc01_dyn;
     p.Ts       = 0.05;
     p.N        = 30;
     p.Qy       = p.Ts * eye(9);

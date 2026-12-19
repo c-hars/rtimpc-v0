@@ -1,7 +1,7 @@
 classdef test_single_step < matlab.unittest.TestCase
 % test_single_step  Tests solver accuracy against a known solution (single solve, to convergence).
     properties (TestParameter)
-        problem = {'p01', 'p02a', 'p03', 'p04'}
+        problem = {'acados01', 'acados02', 'grampc01a', 'matlab01'}
     end
 
     properties (Constant)
@@ -12,7 +12,7 @@ classdef test_single_step < matlab.unittest.TestCase
     methods (TestClassSetup)
         function add_paths(~)
             here = fileparts(mfilename('fullpath'));
-            addpath(fileparts(here), fullfile(fileparts(here), 'qp'), fullfile(here, 'helpers'), fullfile(here, 'problems'))
+            addpath(fileparts(here), fullfile(fileparts(here), 'qp'), fullfile(here, 'helpers'), genpath(fullfile(here, 'problems')))
         end
     end
 

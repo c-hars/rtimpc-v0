@@ -1,7 +1,7 @@
-function p = p03()
+function p = matlab01()
     p.name     = 'Rocket landing with minimum fuel';
     p.source   = 'problem taken from MPC Toolbox (Landing a Vehicle Using Multistage Nonlinear MPC)';
-    p.dynamics = @p03_dyn;
+    p.dynamics = @matlab01_dyn;
     p.Ts       = 0.2;
     p.N        = 50;
     p.r        = [1; 1];  % linear input cost: fuel

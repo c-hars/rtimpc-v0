@@ -1,7 +1,7 @@
 classdef test_multiple_steps < matlab.unittest.TestCase
 % test_multiple_steps  Tests solver accuracy against a known solution (closed-loop run, RTI).
     properties (TestParameter)
-        problem = {'p02b'}
+        problem = {'grampc01b'}
         iterations = struct('RTI', 1)
     end
 
@@ -12,7 +12,7 @@ classdef test_multiple_steps < matlab.unittest.TestCase
     methods (TestClassSetup)
         function add_paths(~)
             here = fileparts(mfilename('fullpath'));
-            addpath(fileparts(here), fullfile(fileparts(here), 'qp'), fullfile(here, 'helpers'), fullfile(here, 'problems'))
+            addpath(fileparts(here), fullfile(fileparts(here), 'qp'), fullfile(here, 'helpers'), genpath(fullfile(here, 'problems')))
         end
     end
 

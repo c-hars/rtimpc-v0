@@ -1,7 +1,7 @@
-function p = p01()
+function p = acados01()
     p.name     = 'Pendulum swing-up';
     p.source   = 'problem taken from acados (pendulum_on_cart_model)';
-    p.dynamics = @p01_dyn;
+    p.dynamics = @acados01_dyn;
     p.Ts       = 0.01;
     p.N        = 100;
     p.Qy       = diag([10, 10, 1e-4, 1e-4]);
