@@ -1,4 +1,4 @@
-function dx = p04_dyn(x, u)
+function dx = acados02_dyn(x, u)
 % x = [concentration; temperature; level], u = [coolant temperature; outlet flow]
     F0 = 0.1;  T0 = 350;  c0 = 1;  r = 0.219;  k0 = 7.2e10;  EbR = 8750;
     U = 54.94;  rho = 1000;  Cp = 0.239;  dH = -5e4;

@@ -1,4 +1,4 @@
-function dx = p01_dyn(x, u)
+function dx = acados01_dyn(x, u)
 % x = [position; angle (0 = upright); velocity; angular velocity], u = force on the cart
     M = 1;  m = 0.1;  l = 0.8;  g = 9.81;
     s = sin(x(2));  c = cos(x(2));  w = x(4);

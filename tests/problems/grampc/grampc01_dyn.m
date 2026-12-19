@@ -1,4 +1,4 @@
-function dx = p02_dyn(x, u)
+function dx = grampc01_dyn(x, u)
 % x = [x; vx; y; vy; z; vz; roll; pitch; yaw], u = [thrust acceleration; body rates]
     g = 9.81;
     sr = sin(x(7));  cr = cos(x(7));

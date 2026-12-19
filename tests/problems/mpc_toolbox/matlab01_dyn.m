@@ -1,4 +1,4 @@
-function dx = p03_dyn(x, u)
+function dx = matlab01_dyn(x, u)
 % x = [x; y; tilt; vx; vy; tilt rate], u = [left; right] thrust
     m = 1;  I = 50;  d = 5;  g = 9.806;
     T = u(1) + u(2);
