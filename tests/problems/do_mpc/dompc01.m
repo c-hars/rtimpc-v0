@@ -1,0 +1,21 @@
+function p = dompc01()
+    p.name     = 'Batch reactor making the most product';
+    p.source   = 'problem taken from do-mpc (examples/batch_reactor)';
+    p.dynamics = @dompc01_dyn;
+    p.Ts       = 1;  % hours
+    p.N        = 20;
+    p.stage_cost = @(x, u) -x(3);  % product
+    p.end_cost = @(x) -x(3);
+    p.R_rate   = 1;
+    p.u_min    = 0;
+    p.u_max    = 0.2;
+    p.x_min    = [0; -0.01; 0; 0];
+    p.x_max    = [3.7; Inf; 3; Inf];
+    p.x0       = [1; 0.5; 0; 120];
+    p.x_guess  = repmat(p.x0, 1, p.N + 1);
+    p.options.Integrator = 'irk';
+    p.options.IRKScheme = 'radau';
+    p.options.IRKStages = 2;
+    p.options.IntegratorSubsteps = 2;
+    p.options.HessianApproximation = 'exact';
+end
