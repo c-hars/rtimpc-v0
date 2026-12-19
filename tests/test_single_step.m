@@ -27,7 +27,7 @@ classdef test_single_step < matlab.unittest.TestCase
             guess = struct('X', p.x_guess, 'U', repmat(p.u_ref, 1, p.N));
             [~, info] = nmpc.step(p.x0, p.y_ref, 'InitialGuess', guess, 'InputReference', p.u_ref);
             test.verifyEqual(info.ExitFlag, 1, 'rtimpc did not converge')
-            test.verifyEqual(info.Cost, cost, 'RelTol', test.CostTol)
+            test.verifyEqual(info.Cost, cost, 'RelTol', test.CostTol, cost_message(info.Cost, cost, test.CostTol))
         end
     end
 end
