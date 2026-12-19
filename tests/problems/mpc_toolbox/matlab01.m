@@ -11,5 +11,5 @@ function p = matlab01()
     p.x0       = [-30; 60; 0; 0; 0; 0];
     p.x_end    = [0; 10; 0; 0; 0; 0];  % landed, upright, at rest
     p.x_guess  = repmat(p.x0, 1, p.N + 1);
-    p.hessian  = 'exact';  % a fuel-only cost has no curvature of its own
+    p.options.HessianApproximation = 'exact';  % a fuel-only cost has no curvature of its own
 end
