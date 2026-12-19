@@ -1,7 +1,7 @@
 classdef test_single_step < matlab.unittest.TestCase
 % test_single_step  Tests solver accuracy against a known solution (single solve, to convergence).
     properties (TestParameter)
-        problem = {'p01', 'p02'}
+        problem = {'p01', 'p02', 'p03'}
     end
 
     properties (Constant)
@@ -12,16 +12,17 @@ classdef test_single_step < matlab.unittest.TestCase
     methods (TestClassSetup)
         function add_paths(~)
             here = fileparts(mfilename('fullpath'));
-            addpath(fileparts(here), fullfile(fileparts(here), 'qp'), here, fullfile(here, 'problems'))
+            addpath(fileparts(here), fullfile(fileparts(here), 'qp'), fullfile(here, 'helpers'), fullfile(here, 'problems'))
         end
     end
 
     methods (Test)
         function matches_solution(test, problem)
-            p = feval(problem);
+            p = set_problem_defaults(feval(problem));
             cost = feval([problem '_sol']);
             nmpc = controller(p);
             nmpc.Optimisation.FirstStepSQPMaxIter = test.MaxIter;
+            nmpc.Optimisation.HessianApproximation = p.hessian;
             nmpc.Optimisation.ComputeCost = true;
             guess = struct('X', p.x_guess, 'U', repmat(p.u_ref, 1, p.N));
             [~, info] = nmpc.step(p.x0, zeros(nmpc.ny, 1), 'InitialGuess', guess, 'InputReference', p.u_ref);
@@ -32,14 +33,23 @@ classdef test_single_step < matlab.unittest.TestCase
 end
 
 function nmpc = controller(p)
-    nx = size(p.Qy, 1);
-    nmpc = rtimpc(nx=nx, nu=size(p.R, 1), ny=nx);
+    nx = numel(p.x0);
+    nmpc = rtimpc(nx=nx, nu=numel(p.u_min), ny=nx);
     nmpc.Ts = p.Ts;
     nmpc.PredictionHorizon = p.N;
     nmpc.Model.StateFcn = p.dynamics;
     nmpc.Weights.Qy = p.Qy;
     nmpc.Weights.Qyf = p.Qyf;
     nmpc.Weights.R = p.R;
-    nmpc.Constraints.InputMin = p.umin;
-    nmpc.Constraints.InputMax = p.umax;
+    nmpc.Weights.InputLinear = p.r;
+    nmpc.Constraints.InputMin = p.u_min;
+    nmpc.Constraints.InputMax = p.u_max;
+    nmpc.Constraints.StateMin = p.x_min;
+    nmpc.Constraints.StatePenaltyL1 = Inf;
+    if ~isempty(p.x_end)
+        nmpc.Model.TerminalConstraintFcn = @(x) x - p.x_end;
+        nmpc.Constraints.TerminalConstraintMin = zeros(nx, 1);
+        nmpc.Constraints.TerminalConstraintMax = zeros(nx, 1);
+        nmpc.Constraints.TerminalConstraintPenaltyL1 = Inf;
+    end
 end
