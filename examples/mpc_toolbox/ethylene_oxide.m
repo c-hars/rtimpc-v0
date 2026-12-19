@@ -27,7 +27,8 @@ function S = ethylene_oxide()
 
     Ts = 25;  p = 2;  K = 12;  u0 = 0.5;
     md = [1.1; 0.175];                       % measured disturbances of the step in progress (nested functions share it)
-    o = rtimpc(4, 1, 4, Ts, p);
+    o = rtimpc(nx=4, nu=1, ny=4);
+    o.Ts = Ts;  o.PredictionHorizon = p;
     o.Model.IsContinuousTime = false;  o.Model.StateFcnReturnsJacobian = true;
     o.Model.StateFcn = @model;
     o.Weights.Qy = zeros(4);  o.Weights.Qyf = zeros(4);  o.Weights.R = 0;

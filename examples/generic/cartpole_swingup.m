@@ -23,7 +23,8 @@ Controller = 'rtimpc';                                   % 'rtimpc' | 'nlmpc' (n
 nlmpcMaxIter = Inf;                                      % nlmpc SQP iterations per step after the first (Inf: to convergence; see the header)
 SQPIter = 1;                                             % rtimpc SQP iterations per step after the cold start: 1 = RTI; 50 = to convergence, as nlmpc
 
-nmpc = rtimpc(4, 1, 2, Ts, N);                           % nx = 4 [x; xdot; th; thdot], nu = 1, ny = 2
+nmpc = rtimpc(nx=4, nu=1, ny=2);                         % x = [x; xdot; th; thdot]
+nmpc.Ts = Ts;  nmpc.PredictionHorizon = N;
 nmpc.Model.StateFcn     = @(x,u) cartpole(x, u, p);
 nmpc.Jacobian.StateFcn  = @(x,u) cartpole_jac(x, u, p);
 nmpc.Model.OutputFcn    = @(x,u) x([1 3]);               % track cart position and pole angle

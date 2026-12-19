@@ -28,7 +28,8 @@ SQPIter = 1;                                             % rtimpc SQP iterations
 out = [1:3, 10:12];                                      % outputs: position, q_z (yaw), roll and pitch rates
 uh = P.m * P.g / 6 * ones(6, 1);                         % hover thrust per rotor
 
-nmpc = rtimpc(13, 6, 6, Ts, N);
+nmpc = rtimpc(nx=13, nu=6, ny=6);
+nmpc.Ts = Ts;  nmpc.PredictionHorizon = N;
 nmpc.Model.StateFcn     = @(x, u) hexa(x, u, P);
 nmpc.Jacobian.StateFcn  = @(x, u) hexa_jac(x, u, P);
 nmpc.Model.OutputFcn    = @(x, u) x(out);

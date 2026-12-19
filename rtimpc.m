@@ -23,7 +23,8 @@ classdef rtimpc < handle
 %   * real-time iteration: one QP per control step, warm-started from the shifted plan; more SQP iterations (with a merit line search) for converged NMPC
 %
 % Usage:
-%   obj = rtimpc(nx, nu, ny, Ts, N);
+%   obj = rtimpc(nx=4, nu=1, ny=2);              % states, inputs, outputs
+%   obj.Ts = ...; obj.PredictionHorizon = ...;
 %   obj.Model.StateFcn     = @(x,u) ...;        % dx/dt (or x+ if IsContinuousTime = false)
 %   obj.Jacobian.StateFcn  = @(x,u) ...;        % [A, B] = d(StateFcn)/d(x,u) (optional)
 %   obj.Model.OutputFcn    = @(x,u) ...;        % y   (default: y = x)
@@ -221,12 +222,16 @@ classdef rtimpc < handle
 
     methods
 
-        function obj = rtimpc(nx, nu, ny, Ts, N)
-            obj.nx = nx;
-            obj.nu = nu;
-            obj.ny = ny;
-            obj.Ts = Ts;
-            obj.PredictionHorizon = N;
+        function obj = rtimpc(dims)
+            arguments
+                dims.nx (1,1) {mustBeInteger, mustBePositive}
+                dims.nu (1,1) {mustBeInteger, mustBePositive}
+                dims.ny (1,1) {mustBeInteger, mustBePositive}
+            end
+            if numel(fieldnames(dims)) < 3, error('rtimpc:Dimensions', 'nx, nu and ny are required, e.g. rtimpc(nx=4, nu=1, ny=2).'), end
+            obj.nx = dims.nx;
+            obj.nu = dims.nu;
+            obj.ny = dims.ny;
         end
 
         function reset(obj)
@@ -292,6 +297,7 @@ classdef rtimpc < handle
                 opts.RateMin           = []
                 opts.RateMax           = []
             end
+            if isempty(obj.Ts) || isempty(obj.PredictionHorizon), error('rtimpc:Options', 'Set Ts and PredictionHorizon before the first step.'), end
             mu0 = obj.Optimisation.BarrierHomotopy;
             if mu0 > 0 && ~isempty(obj.Optimisation.CandidateGuess)
                 error('rtimpc:Optimisation', 'BarrierHomotopy and CandidateGuess cannot be combined: set one.')
@@ -950,6 +956,7 @@ classdef rtimpc < handle
         function [x1, A, B] = simulate(obj, x, u, p)
         % One sample from x with u held, by the controller's own discretisation (Integrator, IntegratorSubsteps, or Model.IntervalFcn / a discrete StateFcn), and its sensitivities A = dx1/dx, B = dx1/du; p: model parameter (default none). E.g. to simulate a plant with exactly the prediction model.
             if nargin < 4, p = []; end
+            if isempty(obj.Ts), error('rtimpc:Options', 'Set Ts before calling simulate.'), end
             if nargout > 1, [x1, A, B] = obj.integrate(x(:), u(:), 1, p); else, x1 = obj.integrate(x(:), u(:), 1, p); end
         end
 

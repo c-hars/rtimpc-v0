@@ -26,7 +26,8 @@ function R = truck_trailer()
     par = struct('M', 1, 'L1', 6, 'W1', 2.5, 'L2', 10, 'W2', 2.5);
     p = 40;  Ts = 0.5;  x0 = [0; 0; 0; 0];  target = [0; -25; pi/2; 0];
     f = @(x, u) dynamics(x, u, par);
-    o = rtimpc(4, 2, 4, Ts, p);
+    o = rtimpc(nx=4, nu=2, ny=4);
+    o.Ts = Ts;  o.PredictionHorizon = p;
     o.Model.StateFcn = f;
     o.Jacobian.StateFcn = @(x, u) cs_jacobian(f, x, u);
     o.Weights.Qy = zeros(4);  o.Weights.R = eye(2);

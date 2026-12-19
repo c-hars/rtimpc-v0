@@ -32,7 +32,8 @@ N = round(Horizon / Ts);  nfine = round(FineTime / Ts);
 w = 0.2;                                                 % weights per 10 ms sample: the per-50 ms weights x 10/50
 Q = diag([100, 100, 100, 10, 0.1, 0.1, 0.1, 1]);         % phi1..3, s, phi1..3', s'
 
-nmpc = rtimpc(8, 1, 8, Ts, N);                           % x = [phi1; phi2; phi3; s; phi1'; phi2'; phi3'; s'], u = s''
+nmpc = rtimpc(nx=8, nu=1, ny=8);                         % x = [phi1; phi2; phi3; s; phi1'; phi2'; phi3'; s'], u = s''
+nmpc.Ts = Ts;  nmpc.PredictionHorizon = N;
 nmpc.Model.StateFcn = @(x, u) dynamics(x, u, par);
 nmpc.Jacobian.StateFcn = @(x, u) dynamics_jacobian(x, u, par);
 nmpc.Weights.Qy = w * Q;  nmpc.Weights.R = w * 1e-3;  nmpc.Weights.Qyf = 10 * Q;

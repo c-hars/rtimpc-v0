@@ -17,7 +17,8 @@ Xmax = 0.5;                                              % |cart position| <= 0.
 SQPIter = 2;                                             % SQP iterations per step (1 = RTI)
 Animate = true;                                          % ASCII stop-motion replay in the terminal
 
-nmpc = rtimpc(6, 1, 3, Ts, N);                           % x = [x; th1; th2; xdot; w1; w2], nu = 1, ny = 3
+nmpc = rtimpc(nx=6, nu=1, ny=3);                         % x = [x; th1; th2; xdot; w1; w2]
+nmpc.Ts = Ts;  nmpc.PredictionHorizon = N;
 nmpc.Model.StateFcn = @(x,u) dip(x, u, p);               % returns [dx/dt, A, B] in one call
 nmpc.Model.StateFcnReturnsJacobian = true;
 nmpc.Model.OutputFcn    = @(x,u) x(1:3);                 % track cart position and both link angles

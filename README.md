@@ -26,7 +26,8 @@ Compatible with MATLAB R2020b or later.
 ```matlab
 addpath rtimpc rtimpc/qp
 
-nmpc = rtimpc(nx, nu, ny, Ts, N);                  % states, inputs, outputs, sample time, horizon
+nmpc = rtimpc(nx=4, nu=1, ny=2);                   % states, inputs, outputs
+nmpc.Ts = Ts;  nmpc.PredictionHorizon = N;         % sample time, horizon
 nmpc.Model.StateFcn     = @(x,u) f(x,u);           % dx/dt
 nmpc.Jacobian.StateFcn  = @(x,u) jac_f(x,u);       % [A, B] = df/dx, df/du
 nmpc.Model.OutputFcn    = @(x,u) h(x,u);           % y (omit for y = x)
