@@ -1,0 +1,6 @@
+function cost = p02_sol(mode)
+    cost = 45.50476;  % precomputed with IPOPT
+    if nargin > 0 && strcmp(mode, 'solve')
+        cost = solve_ipopt(p02());
+    end
+end

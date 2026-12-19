@@ -8,12 +8,13 @@ function cost = solve_ipopt(p)
     opti.subject_to(X(:, 1) == p.x0)
     for i = 1:p.N
         if i > 1, J = J + X(:, i)' * p.Qy * X(:, i); end
-        J = J + U(:, i)' * p.R * U(:, i);
+        J = J + (U(:, i) - p.u_ref)' * p.R * (U(:, i) - p.u_ref);
         opti.subject_to(X(:, i+1) == rk4(p.dynamics, X(:, i), U(:, i), p.Ts))
         opti.subject_to(p.umin <= U(:, i) <= p.umax)
     end
     opti.minimize(J)
     opti.set_initial(X, p.x_guess)
+    opti.set_initial(U, repmat(p.u_ref, 1, p.N))
     opti.solver('ipopt', struct('print_time', false), struct('print_level', 0, 'tol', 1e-10))
     cost = opti.solve().value(J);
 end

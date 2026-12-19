@@ -9,6 +9,7 @@ function p = p01()
     p.R        = 1e-4;
     p.umin     = -80;
     p.umax     = 80;
+    p.u_ref    = 0;
     p.x0       = [0; pi; 0; 0];
     p.x_guess  = p.x0 * linspace(1, 0, p.N + 1);  % straight line to upright
 end
