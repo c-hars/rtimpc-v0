@@ -32,7 +32,8 @@ function R = rocket_landing()
     Ts = 0.2;  pP = 50;  pL = 10;  x0 = [-30; 60; 0; 0; 0; 0];  u0 = [0; 0];  target = [0; 10; 0; 0; 0; 0];
 
     % ----- planner
-    o = common(rtimpc(6, 2, 6, Ts, pP));
+    o = common(rtimpc(nx=6, nu=2, ny=6));
+    o.Ts = Ts;  o.PredictionHorizon = pP;
     o.Weights.Qy = zeros(6);  o.Weights.R = zeros(2);  o.Weights.InputLinear = [1; 1];
     o.Model.TerminalConstraintFcn = @(x) x - target;  o.Jacobian.TerminalConstraintFcn = @(x) eye(6);
     o.Constraints.TerminalConstraintMin = zeros(6, 1);  o.Constraints.TerminalConstraintMax = zeros(6, 1);
@@ -47,7 +48,8 @@ function R = rocket_landing()
     R.rtimpc.plan.info = info;
 
     % ----- lander, tracking the plan
-    l = common(rtimpc(6, 2, 6, Ts, pL));
+    l = common(rtimpc(nx=6, nu=2, ny=6));
+    l.Ts = Ts;  l.PredictionHorizon = pL;
     l.Weights.Qy = eye(6);  l.Weights.R = zeros(2);
     l.Weights.RateR = 0.1 * reshape(1:pL, 1, 1, pL) .* eye(2);
     op = l.Optimisation;  op.SQPMaxIter = 50;  op.FirstStepSQPMaxIter = 50;  l.Optimisation = op;

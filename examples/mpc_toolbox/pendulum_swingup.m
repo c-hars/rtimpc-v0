@@ -25,7 +25,8 @@ root = fullfile(here, '..', '..');  addpath(root, fullfile(root, 'qp'));
 Ts = 0.1;  p = 10;                                       % 10 Hz, 1 s horizon
 f = @(x, u) pendulum_dt(x, u, Ts);
 
-nmpc = rtimpc(4, 1, 2, Ts, p);                           % nx = 4, nu = 1, ny = 2 (z, theta)
+nmpc = rtimpc(nx=4, nu=1, ny=2);                         % y = (z, theta)
+nmpc.Ts = Ts;  nmpc.PredictionHorizon = p;
 nmpc.Model.IsContinuousTime = false;
 nmpc.Model.StateFcn = f;
 nmpc.Jacobian.StateFcn = @(x, u) cs_jacobian(f, x, u);
