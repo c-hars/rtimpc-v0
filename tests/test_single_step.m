@@ -1,7 +1,7 @@
 classdef test_single_step < matlab.unittest.TestCase
 % test_single_step  Tests solver accuracy against a known solution (single solve, to convergence).
     properties (TestParameter)
-        problem = {'p01', 'p02', 'p03', 'p04'}
+        problem = {'p01', 'p02a', 'p03', 'p04'}
     end
 
     properties (Constant)
@@ -29,29 +29,5 @@ classdef test_single_step < matlab.unittest.TestCase
             test.verifyEqual(info.ExitFlag, 1, 'rtimpc did not converge')
             test.verifyEqual(info.Cost, cost, 'RelTol', test.CostTol)
         end
-    end
-end
-
-function nmpc = controller(p)
-    nx = numel(p.x0);
-    nmpc = rtimpc(nx=nx, nu=numel(p.u_min), ny=size(p.C, 1));
-    nmpc.Ts = p.Ts;
-    nmpc.PredictionHorizon = p.N;
-    nmpc.Model.StateFcn = p.dynamics;
-    nmpc.Model.OutputFcn = @(x, u) p.C * x;
-    nmpc.Jacobian.OutputFcn = @(x, u) p.C;
-    nmpc.Weights.Qy = p.Qy;
-    nmpc.Weights.Qyf = p.Qyf;
-    nmpc.Weights.R = p.R;
-    nmpc.Weights.InputLinear = p.r;
-    nmpc.Constraints.InputMin = p.u_min;
-    nmpc.Constraints.InputMax = p.u_max;
-    nmpc.Constraints.StateMin = p.x_min;
-    nmpc.Constraints.StatePenaltyL1 = Inf;
-    if ~isempty(p.x_end)
-        nmpc.Model.TerminalConstraintFcn = @(x) x - p.x_end;
-        nmpc.Constraints.TerminalConstraintMin = zeros(nx, 1);
-        nmpc.Constraints.TerminalConstraintMax = zeros(nx, 1);
-        nmpc.Constraints.TerminalConstraintPenaltyL1 = Inf;
     end
 end

@@ -1,4 +1,4 @@
-function p = p02()
+function p = p02a()
     p.name     = 'Quadrotor flying towards hover';
     p.source   = 'problem taken from GRAMPC (examples/Quadrotor)';
     p.dynamics = @p02_dyn;
