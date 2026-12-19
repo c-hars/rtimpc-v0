@@ -3,7 +3,7 @@ classdef test_hock_schittkowski < matlab.unittest.TestCase
 % Problems:  Hock & Schittkowski (1981), "Test examples for nonlinear programming codes"
 % Solutions: CUTEst collection (bitbucket.org/optrove/sif)
     properties (TestParameter)
-        problem = {'hs71'}
+        problem = {'hs010', 'hs040', 'hs043', 'hs071', 'hs107', 'hs113'}
     end
 
     properties (Constant)
@@ -46,5 +46,6 @@ function q = as_one_step(p)
     q.end_min = p.g_min;
     q.end_max = p.g_max;
     q.options.HessianApproximation = 'exact';
+    q.options.Regularise = 'mirror';
     q = set_problem_defaults(q);
 end
