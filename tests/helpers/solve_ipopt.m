@@ -1,4 +1,4 @@
-function cost = solve_ipopt(p)
+function [cost, X, U] = solve_ipopt(p)
 % Needs CasADi on the path (casadi.org)
     p = set_problem_defaults(p);
     nx = numel(p.x0);  nu = numel(p.u_min);
@@ -22,7 +22,10 @@ function cost = solve_ipopt(p)
     opti.set_initial(X, p.x_guess)
     opti.set_initial(U, repmat(p.u_ref, 1, p.N))
     opti.solver('ipopt', struct('print_time', false), struct('print_level', 0, 'tol', 1e-10))
-    cost = opti.solve().value(J);
+    solution = opti.solve();
+    cost = solution.value(J);
+    X = solution.value(X);
+    U = reshape(solution.value(U), nu, p.N);
 end
 
 function x = rk4(f, x, u, h)
