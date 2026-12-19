@@ -4,6 +4,7 @@ function nmpc = controller(p)
     nmpc.Ts = p.Ts;
     nmpc.PredictionHorizon = p.N;
     nmpc.Model.StateFcn = p.dynamics;
+    nmpc.Model.IsContinuousTime = p.is_continuous_time;
     nmpc.Model.OutputFcn = @(x, u) p.C * x;
     nmpc.Jacobian.OutputFcn = @(x, u) p.C;
     nmpc.Weights.Qy = p.Qy;

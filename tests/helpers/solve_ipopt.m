@@ -13,7 +13,9 @@ function [cost, X, U] = solve_ipopt(p)
     for i = 1:p.N
         if i > 1, J = J + (Y(:, i) - y_ref(:, i-1))' * p.Qy * (Y(:, i) - y_ref(:, i-1)); end
         J = J + (U(:, i) - p.u_ref)' * p.R * (U(:, i) - p.u_ref) + p.r' * U(:, i);
-        opti.subject_to(X(:, i+1) == integrate(opti, p.dynamics, X(:, i), U(:, i), p.Ts, options))
+        if p.is_continuous_time, x_next = integrate(opti, p.dynamics, X(:, i), U(:, i), p.Ts, options);
+        else, x_next = p.dynamics(X(:, i), U(:, i)); end
+        opti.subject_to(X(:, i+1) == x_next)
         opti.subject_to(U(:, i) >= p.u_min)
         opti.subject_to(U(:, i) <= p.u_max)
         slack = zeros(nx, 2);
