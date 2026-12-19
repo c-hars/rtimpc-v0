@@ -1,7 +1,7 @@
 classdef test_single_step < matlab.unittest.TestCase
 % test_single_step  Tests solver accuracy against a known solution (single solve, to convergence).
     properties (TestParameter)
-        problem = {'p01', 'p02', 'p03'}
+        problem = {'p01', 'p02', 'p03', 'p04'}
     end
 
     properties (Constant)
