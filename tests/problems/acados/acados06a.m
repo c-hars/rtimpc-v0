@@ -1,0 +1,19 @@
+function p = acados06a()
+    p.name     = 'Crazyflie drone turning on the spot';
+    p.source   = 'problem taken from acados (examples/acados_matlab_octave/linear_mpc)';
+    p.dynamics = @acados06_dyn;
+    p.is_continuous_time = false;  % acados06_dyn gives the next state, not dx/dt
+    p.Ts       = 1/14;
+    p.N        = 10;
+    p.Qy       = diag([0, 0, 10, 10, 10, 10, 0, 0, 0, 5, 5, 5]);
+    p.Qyf      = p.Qy;
+    p.R        = 0.1 * eye(4);
+    hover      = 10.5916;
+    p.u_min    = 9.6 * ones(4, 1) - hover;
+    p.u_max    = 13 * ones(4, 1) - hover;
+    p.x_min    = [-pi/6; -pi/6; -Inf(3, 1); -1; -Inf(6, 1)];
+    p.x_max    = [pi/6; pi/6; Inf(10, 1)];
+    p.x0       = zeros(12, 1);
+    p.y_ref    = [0; 0; 1; zeros(9, 1)];
+    p.x_guess  = zeros(12, p.N + 1);
+end

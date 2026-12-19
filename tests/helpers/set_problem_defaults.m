@@ -2,6 +2,7 @@ function p = set_problem_defaults(p)
     nx = numel(p.x0);  nu = numel(p.u_min);
     if ~isfield(p, 'C'), p.C = eye(nx); end  % outputs y = C x
     ny = size(p.C, 1);
+    default.is_continuous_time = true;  % true: dynamics give dx/dt and are integrated, false: dynamics are discrete and give the next state directly
     default.Qy      = zeros(ny);
     default.Qyf     = zeros(ny);
     default.R       = zeros(nu);
