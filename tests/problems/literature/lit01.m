@@ -1,5 +1,5 @@
 function p = lit01()
-    p.name     = 'Chen-Allgöwer unstable system';
+    p.name     = 'Chen-Allgöwer (terminal region)';
     p.source   = 'Chen & Allgöwer (1998), "A quasi-infinite horizon nonlinear model predictive control scheme ..."';
     p.dynamics = @lit01_dyn;
     p.Ts       = 0.1;
