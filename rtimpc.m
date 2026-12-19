@@ -173,6 +173,25 @@ classdef rtimpc < handle
         UserData = struct()       % free for the caller (e.g. application-specific memory)
     end
 
+    properties (Constant, Access = private)
+        ValidStrings = struct( ...
+            'Integrator',           {{'rk4', 'trapezoidal', 'irk'}}, ...
+            'IRKScheme',            {{'gauss-legendre', 'radau'}}, ...
+            'HessianApproximation', {{'gauss-newton', 'exact'}}, ...
+            'FiniteDifferenceType', {{'forward', 'central', 'complex-step'}}, ...
+            'Regularise',           {{'none', 'project', 'mirror', 'gershgorin-lm', 'project-reduced'}}, ...
+            'SQPStopping',          {{'kkt', 'step'}}, ...
+            'SQPTolStatScaling',    {{'none', 'ipopt'}}, ...
+            'Globalisation',        {{'merit', 'funnel'}}, ...
+            'MeritWeights',         {{'elementwise', 'component', 'scalar'}}, ...
+            'WarmStart',            {{'shift', 'previous'}}, ...
+            'QPSolver',             {{'riccati', 'condensed'}}, ...
+            'Display',              {{'off', 'iter'}}, ...
+            'CostDiscretisation',   {{'euler', 'integrator'}}, ...
+            'InfeasibleQP',         {{'byrd-omojokun', 'none'}}, ...
+            'OnFailure',            {{'auto', 'reset', 'keep', 'keep-primal'}})
+    end
+
     properties (Dependent)
         NodeTimes                 % times of the plan's nodes 0..M relative to now [s] (decimated grid: M < N)
     end
@@ -226,7 +245,7 @@ classdef rtimpc < handle
         function set.Hessian(obj, v),      obj.Hessian      = rtimpc.check_fields('Hessian', v); end
         function set.Weights(obj, v),      obj.Weights      = rtimpc.check_fields('Weights', v); end
         function set.Constraints(obj, v),  obj.Constraints  = rtimpc.check_fields('Constraints', v); end
-        function set.Optimisation(obj, v), obj.Optimisation = rtimpc.check_fields('Optimisation', v); end
+        function set.Optimisation(obj, v), obj.Optimisation = rtimpc.check_values(rtimpc.check_fields('Optimisation', v)); end
 
         function t = get.NodeTimes(obj)
             if isempty(obj.PlanTimes), t = obj.Ts * [0, cumsum(obj.horizon_grid(obj.PredictionHorizon))];
@@ -377,9 +396,6 @@ classdef rtimpc < handle
             % --- Initial guess: explicit, cold (hold 0 / clipped input), or shifted warm start
             cold = isempty(obj.Xbar);
             warm = ~cold && isempty(opts.InitialGuess);
-            if ~ismember(lower(string(op.WarmStart)), ["shift", "previous"])
-                error('rtimpc:WarmStart', 'Unknown WarmStart ''%s'' (''shift'' or ''previous'').', op.WarmStart)
-            end
             unshifted = strcmpi(op.WarmStart, 'previous');
             sh_idx = @(L) L(:, [2:end, end]);   % multipliers carried to the next step, shifted like the plan
             if unshifted, sh_idx = @(L) L; end
@@ -454,13 +470,7 @@ classdef rtimpc < handle
             if stage && ~isempty(G.pts)
                 error('rtimpc:StageCostFcn', 'Weights.StageCostFcn does not support CostDiscretisation ''integrator''.')
             end
-            if ~ismember(lower(string(op.Globalisation)), ["merit", "funnel"])
-                error('rtimpc:Globalisation', 'Unknown Globalisation ''%s'' (''merit'' or ''funnel'').', op.Globalisation)
-            end
             reg = lower(string(op.Regularise));
-            if ~ismember(reg, ["none", "project", "mirror", "gershgorin-lm", "project-reduced"])
-                error('rtimpc:Regularise', 'Unknown Regularise ''%s'' (''none'', ''project'', ''mirror'', ''gershgorin-lm'' or ''project-reduced'').', reg)
-            end
             info.RegularisedBlocks = 0;
             info.InertiaDelta = 0;   % largest inertia-correction delta of this step's QPs (Riccati solver)
             ngl = 0;  if gc.on, ngl = gc.ng; end
@@ -471,12 +481,6 @@ classdef rtimpc < handle
             end
             bo = struct('on', false, 'zero_slacks', 0);   % Byrd-Omojokun mode of this step (InfeasibleQP)
             % SQPStopping 'kkt' (when iterating): acados's test at the start of each iteration, on the plan's multipliers carried as acados's (from the previous step's, shifted like the plan)
-            if ~ismember(lower(string(op.SQPTolStatScaling)), ["none", "ipopt"])
-                error('rtimpc:SQPTolStatScaling', 'Unknown SQPTolStatScaling ''%s'' (''none'' or ''ipopt'').', op.SQPTolStatScaling)
-            end
-            if ~ismember(lower(string(op.SQPStopping)), ["kkt", "step"])
-                error('rtimpc:SQPStopping', 'Unknown SQPStopping ''%s'' (''kkt'' or ''step'').', op.SQPStopping)
-            end
             kkt_stop = strcmpi(op.SQPStopping, 'kkt') && max_sqp > 1;
             dual = [];
             if kkt_stop && warm && M == N && ~isempty(obj.NLPDual)
@@ -904,7 +908,6 @@ classdef rtimpc < handle
                     case 'keep',  do_reset = false;
                     case 'keep-primal'   % the plan kept, its multipliers dropped (as acados after reset())
                         do_reset = false;  obj.QPDual = [];  obj.Multipliers = [];  obj.NLPDual = [];
-                    otherwise, error('rtimpc:OnFailure', 'Unknown OnFailure ''%s''.', op.OnFailure)
                 end
                 if do_reset, obj.reset(); end
             end
@@ -1465,9 +1468,6 @@ classdef rtimpc < handle
                             if want_H, st{s} = struct('Ab', Ab, 'bb', bb, 'z', Z, 'J', {J}, 'Kx', dKdx, 'Ku', dKdu, 'Zs', [A, B]); end
                         end
                         x1 = x1 + h * K * bb;
-
-                    otherwise
-                        error('rtimpc:Integrator', 'Unknown Integrator ''%s''.', obj.Optimisation.Integrator)
                 end
                 if need_sens
                     B = Ax*B + Bu;
@@ -1517,9 +1517,6 @@ classdef rtimpc < handle
             [qp, eqr] = obj.prepare_qp(ocp, Ub, rate, su);
             if ~isempty(obj.QPDualInit) && size(obj.QPDualInit.lam_lbx, 1) == size(qp.A, 1)
                 qp.lam_init = obj.QPDualInit;
-            end
-            if ~ismember(obj.Optimisation.QPSolver, {'riccati', 'condensed'})
-                error('rtimpc:QPSolver', 'Unknown QPSolver ''%s''.', obj.Optimisation.QPSolver)
             end
             args = qp_solver_args(args, obj.Optimisation.QPSolver);
             switch obj.Optimisation.QPSolver
@@ -2522,6 +2519,19 @@ classdef rtimpc < handle
             end
         end
 
+        function v = check_values(v)
+        % String options: one of ValidStrings, any case, stored as listed
+            for f = fieldnames(rtimpc.ValidStrings)'
+                val = v.(f{1});
+                allowed = rtimpc.ValidStrings.(f{1});
+                i = find(strcmpi(val, allowed));
+                if ~isscalar(i)
+                    error('rtimpc:Options', 'Invalid value ''%s'' for %s:\n  must be %sor ''%s''.', num2str(val), f{1}, sprintf('''%s'', ', allowed{1:end-1}), allowed{end})
+                end
+                v.(f{1}) = allowed{i};
+            end
+        end
+
         function [H, changed] = regularise_block(H, method, epsilon)
         % One symmetric block made positive definite by Optimisation.Regularise's rule (regularise_blocks)
             changed = true;
@@ -2687,7 +2697,6 @@ function [A, b, c] = irk_tableau(s, scheme)
     switch lower(scheme)
         case 'gauss-legendre', gc = Pm{s+1};
         case 'radau', gc = Pm{s+1} - [0 Pm{s}];
-        otherwise, error('rtimpc:IRKScheme', 'Unknown IRKScheme ''%s''.', scheme)
     end
     c = sort((real(roots(gc)) + 1) / 2);
     if strcmpi(scheme, 'radau'), c(end) = 1; end
