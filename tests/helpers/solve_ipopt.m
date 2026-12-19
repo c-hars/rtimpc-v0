@@ -25,14 +25,11 @@ function [cost, X, U] = solve_ipopt(p)
         dy = Y(:, i+1) - y_ref(:, k);
         du = U(:, i) - p.u_ref;
         J = J + dy' * W * dy + d(i) * (du' * p.R * du + p.r' * U(:, i));
-        slack = zeros(nx, 2);
-        if isfinite(p.x_constr_penalty_L1)
-            slack = opti.variable(nx, 2);
-            opti.subject_to(slack(:) >= 0)
-            J = J + d(i) * (p.x_constr_penalty_L1 * sum(slack(:)) + p.x_constr_penalty_L2 * sum(slack(:).^2));
+        J = J + d(i) * limit(opti, X(:, i+1), p.x_min(:, k), p.x_max(:, k), p.x_constr_penalty_L1, p.x_constr_penalty_L2);
+        if i < M && ~isempty(p.path_constr)
+            h = p.path_constr(X(:, i+1), U(:, i+1));
+            J = J + d(i) * limit(opti, h, p.path_min, p.path_max, p.path_constr_penalty_L1, p.path_constr_penalty_L2);
         end
-        for j = find(isfinite(p.x_min(:, k)))', opti.subject_to(X(j, i+1) >= p.x_min(j, k) - slack(j, 1)), end
-        for j = find(isfinite(p.x_max(:, k)))', opti.subject_to(X(j, i+1) <= p.x_max(j, k) + slack(j, 2)), end
     end
     if ~isempty(p.x_end), opti.subject_to(X(:, end) == p.x_end), end
     opti.minimize(J)
@@ -43,6 +40,18 @@ function [cost, X, U] = solve_ipopt(p)
     cost = solution.value(J);
     X = solution.value(X);
     U = reshape(solution.value(U), nu, M);
+end
+
+function penalty = limit(opti, z, z_min, z_max, L1, L2)
+    slack = zeros(numel(z_min), 2);
+    penalty = 0;
+    if isfinite(L1)
+        slack = opti.variable(numel(z_min), 2);
+        opti.subject_to(slack(:) >= 0)
+        penalty = L1 * sum(slack(:)) + L2 * sum(slack(:).^2);
+    end
+    for j = find(isfinite(z_min))', opti.subject_to(z(j) >= z_min(j) - slack(j, 1)), end
+    for j = find(isfinite(z_max))', opti.subject_to(z(j) <= z_max(j) + slack(j, 2)), end
 end
 
 function x = integrate(opti, f, x, u, Ts, options)
