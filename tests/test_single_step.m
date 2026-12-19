@@ -1,7 +1,12 @@
 classdef test_single_step < matlab.unittest.TestCase
-% Solver accuracy, single step
+% test_single_step  Tests solver accuracy against a known solution (single solve, to convergence).
     properties (TestParameter)
         problem = {'p01'}
+    end
+
+    properties (Constant)
+        CostTol = 1e-4     % relative, 0.01%
+        MaxIter = 100      % SQP iterations allowed to converge
     end
 
     methods (TestClassSetup)
@@ -16,11 +21,12 @@ classdef test_single_step < matlab.unittest.TestCase
             p = feval(problem);
             cost = feval([problem '_sol']);
             nmpc = controller(p);
-            nmpc.Optimisation.FirstStepSQPMaxIter = 100;
+            nmpc.Optimisation.FirstStepSQPMaxIter = test.MaxIter;
             nmpc.Optimisation.ComputeCost = true;
             guess = struct('X', p.x_guess, 'U', zeros(nmpc.nu, p.N));
             [~, info] = nmpc.step(p.x0, zeros(nmpc.ny, 1), 'InitialGuess', guess);
-            test.verifyEqual(info.Cost, cost, 'RelTol', 1e-4)
+            test.verifyEqual(info.ExitFlag, 1, 'rtimpc did not converge')
+            test.verifyEqual(info.Cost, cost, 'RelTol', test.CostTol)
         end
     end
 end
