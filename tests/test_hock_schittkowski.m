@@ -21,7 +21,7 @@ classdef test_hock_schittkowski < matlab.unittest.TestCase
     methods (Test)
         function matches_published(test, problem)
             p = feval(problem);
-            nmpc = controller(as_one_step(p));
+            nmpc = controller(nlp_to_ocp(p));
             nmpc.Optimisation.FirstStepSQPMaxIter = test.MaxIter;
             nmpc.Optimisation.ComputeCost = true;
             guess = struct('X', [p.start, p.start], 'U', p.start);
@@ -30,22 +30,4 @@ classdef test_hock_schittkowski < matlab.unittest.TestCase
             test.verifyEqual(info.Cost, p.f_best, 'RelTol', test.CostTol, cost_message(info.Cost, p.f_best, test.CostTol))
         end
     end
-end
-
-function q = as_one_step(p)
-% One step, where the next state is simply the input: the best input is the answer
-    q.dynamics = @(x, u) u;
-    q.is_continuous_time = false;
-    q.Ts = 1;
-    q.N = 1;
-    q.x0 = p.start;
-    q.u_min = p.x_min;
-    q.u_max = p.x_max;
-    q.end_cost = p.f;
-    q.end_constr = p.g;
-    q.end_min = p.g_min;
-    q.end_max = p.g_max;
-    q.options.HessianApproximation = 'exact';
-    q.options.Regularise = 'mirror';
-    q = set_problem_defaults(q);
 end
