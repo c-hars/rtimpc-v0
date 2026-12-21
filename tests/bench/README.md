@@ -17,6 +17,7 @@ Results using acados and IPOPT are included for reference.
 | HS107 | ✓ (5) | ✓ (5) | ✓ (28) |
 | HS113 | ✓ (5) | ✓ (9) | ✓ (11) |
 | Space Shuttle re-entry, from 5 guesses | 3 of 5 | 0 of 5 | 4 of 5 |
+| Double pendulum swing-up, from 6 guesses | 5 of 6 | 3 of 6 | 5 of 6 |
 
 These are difficult nonlinear problems, and some have several solutions. The HS problems are from Hock & Schittkowski (1981), "Test examples for nonlinear programming codes".
 
