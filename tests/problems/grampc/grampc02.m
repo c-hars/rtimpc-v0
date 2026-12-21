@@ -1,0 +1,20 @@
+function p = grampc02()
+    p.name     = 'Helicopter with limited turning rates';
+    p.source   = 'problem taken from GRAMPC (examples/Helicopter)';
+    p.dynamics = @grampc02_dyn;
+    p.N        = 29;
+    p.Ts       = 3 / p.N;
+    p.Qy       = p.Ts/2 * diag([100, 100, 10, 10, 400, 200]);
+    p.Qyf      = 1/2 * diag([100, 100, 10, 10, 400, 200]);
+    p.R        = p.Ts/2 * 0.001 * eye(2);
+    p.u_min    = [-1; -1];
+    p.u_max    = [3; 3];
+    p.path_constr = @(x, u) x(3:4).^2;
+    p.path_min = [-Inf; -Inf];
+    p.path_max = [0.44; 0.6].^2;
+    p.end_constr = @(x) x(3:4).^2;
+    p.end_min  = p.path_min;
+    p.end_max  = p.path_max;
+    p.x0       = [0.5; 0.5; 0; 0; 0; 0];
+    p.x_guess  = repmat(p.x0, 1, p.N + 1);
+end
