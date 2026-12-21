@@ -6,7 +6,9 @@ function run_bench(name)
     tests = fileparts(here);
     root = fileparts(tests);
     addpath(root, fullfile(root, 'qp'), fullfile(tests, 'helpers'), genpath(fullfile(tests, 'problems')))
-    problems = {'hs010', 'hs013', 'hs015', 'hs029', 'hs039', 'hs040', 'hs043', 'hs071', 'hs107', 'hs113', 'lit02'};
+    before = warning('off', 'MATLAB:illConditionedMatrix');  % from trial steps that are too long, which are then rejected
+    restore = onCleanup(@() warning(before));
+    problems = {'hs010', 'hs013', 'hs015', 'hs029', 'hs039', 'hs040', 'hs043', 'hs071', 'hs107', 'hs113', 'lit02', 'dompc02'};
     for problem = problems(startsWith(problems, name))
         p = feval(problem{1});
         best = p.f_best;
