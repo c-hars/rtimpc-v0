@@ -71,8 +71,10 @@ function penalty = limit(opti, z, z_min, z_max, L1, L2)
         opti.subject_to(slack{j}(:) >= 0)
         penalty = penalty + L1(j) * sum(slack{j}) + L2(j) * sum(slack{j}.^2);
     end
-    for j = find(isfinite(z_min))', opti.subject_to(z(j) >= z_min(j) - slack{j}(1)), end
-    for j = find(isfinite(z_max))', opti.subject_to(z(j) <= z_max(j) + slack{j}(2)), end
+    fixed = z_min == z_max & ~isfinite(L1);
+    for j = find(fixed)', opti.subject_to(z(j) == z_min(j)), end
+    for j = find(isfinite(z_min) & ~fixed)', opti.subject_to(z(j) >= z_min(j) - slack{j}(1)), end
+    for j = find(isfinite(z_max) & ~fixed)', opti.subject_to(z(j) <= z_max(j) + slack{j}(2)), end
 end
 
 function x = integrate(opti, f, x, u, Ts, options)
