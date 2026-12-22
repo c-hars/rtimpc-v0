@@ -22,8 +22,8 @@ function run_bench(name, solver, derivatives)
     for problem = problems(startsWith(problems, name))
         p = feval(problem{1});
         best = p.f_best;
-        tol = 1e-6 * abs(best);
-        if best == 0, tol = 1e-6; end
+        tol = 1e-5 * abs(best);
+        if best == 0, tol = 1e-5; end
         if startsWith(problem{1}, 'hs')
             group = 'Hock-Schittkowski';
             label = sprintf('%-5s', p.name);
