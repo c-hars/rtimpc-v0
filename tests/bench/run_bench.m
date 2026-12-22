@@ -11,16 +11,20 @@ function run_bench(name)
     hs_files = dir(fullfile(tests, 'problems', 'hock_schittkowski', '*.m'));
     hs_problems = erase({hs_files.name}, '.m');
     problems = [hs_problems, {'lit02', 'dompc02', 'dompc03'}];
+    results = struct('group', {}, 'verdict', {}, 'row', {});
     for problem = problems(startsWith(problems, name))
         p = feval(problem{1});
         best = p.f_best;
         tol = 1e-6 * abs(best);
         if best == 0, tol = 1e-6; end
-        fprintf('%s\n', p.name)
         if startsWith(problem{1}, 'hs')
+            group = 'Hock-Schittkowski';
+            label = sprintf('%-5s', p.name);
             guesses = {struct('X', [p.start, p.start], 'U', p.start)};
             p = nlp_to_ocp(p);
         else
+            group = 'Others';
+            label = sprintf('%-41s', p.name);
             guesses = p.guesses;
             p = set_problem_defaults(p);
         end
@@ -33,7 +37,19 @@ function run_bench(name)
             elseif abs(info.Cost - best) > tol, verdict = 'suboptimal';
             else, verdict = 'optimal';
             end
-            fprintf('    %-17s cost %-12.7g best known %-12.7g %3d iterations\n', verdict, info.Cost, best, info.SQPIterations)
+            row = sprintf('%s   %-17s cost %-12.7g best known %-12.7g %3d iterations', label, verdict, info.Cost, best, info.SQPIterations);
+            fprintf('%s\n', row)
+            results(end+1) = struct('group', group, 'verdict', verdict, 'row', row);
         end
+    end
+
+    for group = {'Hock-Schittkowski', 'Others'}
+        in_group = results(strcmp({results.group}, group{1}));
+        if isempty(in_group), continue, end
+        verdicts = {in_group.verdict};
+        optimal = strcmp(verdicts, 'optimal');
+        fprintf('\n--- %s: %d/%d (%d optimal, %d suboptimal, %d did not converge) ---\n', group{1}, nnz(optimal), numel(optimal), ...
+            nnz(optimal), nnz(strcmp(verdicts, 'suboptimal')), nnz(strcmp(verdicts, 'did not converge')))
+        for miss = in_group(~optimal), fprintf('%s\n', miss.row), end
     end
 end
