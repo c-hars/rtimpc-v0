@@ -1,7 +1,11 @@
-function run_bench(name)
-% run_bench      Solves the problems in README.md with rtimpc, printing each result (takes a few minutes)
-% run_bench hs   only the problems starting with 'hs'
-    if nargin < 1, name = ''; end
+function run_bench(name, derivatives)
+% run_bench                 Solves the problems in README.md with rtimpc, printing each result (takes a few minutes)
+% run_bench hs              only the problems starting with 'hs'
+% run_bench hs fd-central   with central finite differences, instead of exact derivatives from CasADi (casadi.org)
+    arguments
+        name = ''
+        derivatives {mustBeMember(derivatives, {'casadi', 'fd-central'})} = 'casadi'
+    end
     here = fileparts(mfilename('fullpath'));
     tests = fileparts(here);
     root = fileparts(tests);
@@ -30,6 +34,7 @@ function run_bench(name)
         end
         for guess = guesses(:)'
             nmpc = controller(p);
+            if strcmp(derivatives, 'casadi') && startsWith(problem{1}, 'hs'), use_exact_derivatives(nmpc, p), end
             nmpc.Optimisation.FirstStepSQPMaxIter = 200;
             nmpc.Optimisation.ComputeCost = true;
             [~, info] = nmpc.step(p.x0, p.y_ref, 'InitialGuess', guess{1});
