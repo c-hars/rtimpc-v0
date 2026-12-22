@@ -1,11 +1,14 @@
-function run_bench(name, derivatives)
-% run_bench                 Solves the problems in README.md with rtimpc, printing each result (takes a few minutes)
-% run_bench hs              only the problems starting with 'hs'
-% run_bench hs fd-central   with central finite differences, instead of exact derivatives from CasADi (casadi.org)
+function run_bench(name, solver, derivatives)
+% run_bench                        Solves the problems in README.md with rtimpc, printing each result (takes a few minutes)
+% run_bench hs                     only the problems starting with 'hs'
+% run_bench hs ipopt               with IPOPT
+% run_bench hs rtimpc fd-central   with central finite differences, instead of exact derivatives from CasADi (casadi.org)
     arguments
         name = ''
+        solver {mustBeMember(solver, {'rtimpc', 'ipopt'})} = 'rtimpc'
         derivatives {mustBeMember(derivatives, {'casadi', 'fd-central'})} = 'casadi'
     end
+    if ~strcmp(solver, 'rtimpc') && ~strcmp(derivatives, 'casadi'), error('Only rtimpc can use fd-central.'), end
     here = fileparts(mfilename('fullpath'));
     tests = fileparts(here);
     root = fileparts(tests);
@@ -33,16 +36,26 @@ function run_bench(name, derivatives)
             p = set_problem_defaults(p);
         end
         for guess = guesses(:)'
-            nmpc = controller(p);
-            if strcmp(derivatives, 'casadi'), use_exact_derivatives(nmpc, p), end
-            nmpc.Optimisation.FirstStepSQPMaxIter = 200;
-            nmpc.Optimisation.ComputeCost = true;
-            [~, info] = nmpc.step(p.x0, p.y_ref, 'InitialGuess', guess{1});
-            if info.ExitFlag ~= 1, verdict = 'did not converge';
-            elseif abs(info.Cost - best) > tol, verdict = 'suboptimal';
+            switch solver
+                case 'rtimpc'
+                    nmpc = controller(p);
+                    if strcmp(derivatives, 'casadi'), use_exact_derivatives(nmpc, p), end
+                    nmpc.Optimisation.FirstStepSQPMaxIter = 200;
+                    nmpc.Optimisation.ComputeCost = true;
+                    [~, info] = nmpc.step(p.x0, p.y_ref, 'InitialGuess', guess{1});
+                    converged = info.ExitFlag == 1;
+                    cost = info.Cost;
+                    iterations = info.SQPIterations;
+                case 'ipopt'
+                    [cost, ~, ~, stats] = solve_ipopt(p, guess{1}, struct('max_iter', 200));
+                    converged = stats.success;
+                    iterations = stats.iter_count;
+            end
+            if ~converged, verdict = 'did not converge';
+            elseif abs(cost - best) > tol, verdict = 'suboptimal';
             else, verdict = 'optimal';
             end
-            row = sprintf('%s   %-17s cost %-12.7g best known %-12.7g %3d iterations', label, verdict, info.Cost, best, info.SQPIterations);
+            row = sprintf('%s   %-17s cost %-12.7g best known %-12.7g %3d iterations', label, verdict, cost, best, iterations);
             fprintf('%s\n', row)
             results(end+1) = struct('group', group, 'verdict', verdict, 'row', row);
         end
