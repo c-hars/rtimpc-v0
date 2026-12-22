@@ -56,7 +56,7 @@ function solver = acados_solver(p, max_iter)
         c.uh_e = finite(p.end_max);
     end
 
-    regularise = struct('none', 'NO_REGULARIZE', 'project', 'PROJECT', 'mirror', 'MIRROR');
+    regularise = struct('none', 'PROJECT', 'project', 'PROJECT', 'mirror', 'MIRROR');  % with none, acados's QPs fail on dompc03
     hessian = struct('exact', 'EXACT', 'gauss_newton', 'GAUSS_NEWTON');
     s = ocp.solver_options;
     s.N_horizon = N;
