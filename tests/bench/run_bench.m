@@ -34,7 +34,7 @@ function run_bench(name, derivatives)
         end
         for guess = guesses(:)'
             nmpc = controller(p);
-            if strcmp(derivatives, 'casadi') && startsWith(problem{1}, 'hs'), use_exact_derivatives(nmpc, p), end
+            if strcmp(derivatives, 'casadi'), use_exact_derivatives(nmpc, p), end
             nmpc.Optimisation.FirstStepSQPMaxIter = 200;
             nmpc.Optimisation.ComputeCost = true;
             [~, info] = nmpc.step(p.x0, p.y_ref, 'InitialGuess', guess{1});
