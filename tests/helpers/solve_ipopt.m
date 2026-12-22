@@ -46,7 +46,7 @@ function [cost, X, U, stats] = solve_ipopt(p, guess, settings)
     settings.print_level = 0;
     settings.sb = 'yes';  % "suppress banner"
     settings.bound_relax_factor = 0;
-    opti.solver('ipopt', struct('print_time', false), settings)
+    opti.solver('ipopt', struct('print_time', false, 'detect_simple_bounds', true), settings)
     try
         opti.solve();
     catch e
