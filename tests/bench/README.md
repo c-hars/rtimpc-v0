@@ -4,11 +4,11 @@
 
 Results using acados (v0.6.2), IPOPT (3.14.11) and MATLAB's `fmincon` are included for reference.
 
-`rtimpc` results are from commit 70ff217 (December 2026).
+`rtimpc` results are from commit 4b7e4b3 (December 2026).
 
 | Problem | `rtimpc` | acados | IPOPT | `fmincon` |
 |---|---|---|---|---|
-| Hock-Schittkowski (HS), 116 problems | 99 of 116 | 90 of 116 | 104 of 116 | 90 of 116 |
+| Hock-Schittkowski (HS), 116 problems | 100 of 116 | 91 of 116 | 106 of 116 | 101 of 116 |
 | Space Shuttle re-entry, from 5 guesses | 3 of 5 | 0 of 5 | 4 of 5 | 0 of 5 |
 | Double pendulum swing-up, from 6 guesses | 5 of 6 | 3 of 6 | 4 of 6 | 4 of 6 |
 | Tethered kite, maximum pull, from 5 guesses | 1 of 5 | 3 of 5 | 5 of 5 | 1 of 5 |
@@ -33,19 +33,11 @@ At a glance, the HS problems that at least one solver misses (✅ optimal, 🟡 
 |---|---|---|---|---|
 | HS2 | 🟡 | 🟡 | 🟡 | 🟡 |
 | HS13 | ❌ | ❌ | 🟡 | ✅ |
-| HS14 | ✅ | ✅ | ✅ | 🟡 |
 | HS16 | 🟡 | 🟡 | 🟡 | 🟡 |
-| HS17 | ✅ | ✅ | ✅ | 🟡 |
 | HS20 | 🟡 | 🟡 | 🟡 | 🟡 |
 | HS24 | ✅ | ❌ | ✅ | ✅ |
 | HS25 | 🟡 | 🟡 | ✅ | ✅ |
-| HS30 | 🟡 | ✅ | ✅ | ✅ |
-| HS31 | ✅ | ✅ | ✅ | 🟡 |
-| HS32 | ✅ | ✅ | ✅ | 🟡 |
-| HS33 | ✅ | ✅ | ✅ | 🟡 |
-| HS34 | ✅ | ✅ | ✅ | 🟡 |
 | HS44 | ✅ | ❌ | ✅ | ✅ |
-| HS45 | ✅ | 🟡 | ✅ | ✅ |
 | HS47 | 🟡 | 🟡 | 🟡 | 🟡 |
 | HS54 | ❌ | ❌ | ✅ | ✅ |
 | HS55 | 🟡 | 🟡 | 🟡 | ✅ |
@@ -56,14 +48,11 @@ At a glance, the HS problems that at least one solver misses (✅ optimal, 🟡 
 | HS70 | ❌ | ❌ | 🟡 | 🟡 |
 | HS74 | ✅ | ❌ | ✅ | ✅ |
 | HS75 | ✅ | ❌ | ✅ | ✅ |
-| HS85 | ✅ | ✅ | ✅ | 🟡 |
-| HS88 | ✅ | ❌ | ✅ | 🟡 |
-| HS89 | ✅ | ❌ | ✅ | 🟡 |
-| HS90 | ✅ | ✅ | ✅ | 🟡 |
-| HS91 | ✅ | ✅ | ✅ | 🟡 |
+| HS88 | ✅ | ❌ | ✅ | ✅ |
+| HS89 | ✅ | ❌ | ✅ | ✅ |
 | HS92 | ❌ | ❌ | ✅ | ✅ |
-| HS95 | ✅ | ❌ | 🟡 | 🟡 |
-| HS96 | ✅ | ✅ | 🟡 | 🟡 |
+| HS95 | ✅ | ❌ | ✅ | 🟡 |
+| HS96 | ✅ | ✅ | ✅ | 🟡 |
 | HS97 | ✅ | ✅ | 🟡 | 🟡 |
 | HS98 | ✅ | ✅ | ✅ | 🟡 |
 | HS101 | ✅ | ✅ | ✅ | ❌ |
