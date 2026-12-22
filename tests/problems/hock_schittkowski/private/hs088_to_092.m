@@ -1,4 +1,4 @@
-function p = heat_conduction(n)
+function p = hs088_to_092(n)
 % Time-optimal heat conduction with n variables, the solution is a series of 30 terms
     mu = pi*(0:29)' + 1;
     for k = 1:100, mu = pi*(0:29)' + atan(1./mu); end  % roots of mu*tan(mu) = 1
