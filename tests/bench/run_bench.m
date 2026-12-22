@@ -14,6 +14,8 @@ function run_bench(name)
     for problem = problems(startsWith(problems, name))
         p = feval(problem{1});
         best = p.f_best;
+        tol = 1e-6 * abs(best);
+        if best == 0, tol = 1e-6; end
         fprintf('%s\n', p.name)
         if startsWith(problem{1}, 'hs')
             guesses = {struct('X', [p.start, p.start], 'U', p.start)};
@@ -28,7 +30,7 @@ function run_bench(name)
             nmpc.Optimisation.ComputeCost = true;
             [~, info] = nmpc.step(p.x0, p.y_ref, 'InitialGuess', guess{1});
             if info.ExitFlag ~= 1, verdict = 'did not converge';
-            elseif abs(info.Cost - best) > 1e-6 * abs(best), verdict = 'suboptimal';
+            elseif abs(info.Cost - best) > tol, verdict = 'suboptimal';
             else, verdict = 'optimal';
             end
             fprintf('    %-17s cost %-12.7g best known %-12.7g %3d iterations\n', verdict, info.Cost, best, info.SQPIterations)
