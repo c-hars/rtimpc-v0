@@ -1,11 +1,11 @@
 function run_bench(name, solver, derivatives)
 % run_bench                        Solves the problems in README.md with rtimpc, printing each result (takes a few minutes)
 % run_bench hs                     only the problems starting with 'hs'
-% run_bench hs ipopt               with IPOPT
+% run_bench hs ipopt               with IPOPT, or acados
 % run_bench hs rtimpc fd-central   with central finite differences, instead of exact derivatives from CasADi (casadi.org)
     arguments
         name = ''
-        solver {mustBeMember(solver, {'rtimpc', 'ipopt'})} = 'rtimpc'
+        solver {mustBeMember(solver, {'rtimpc', 'ipopt', 'acados'})} = 'rtimpc'
         derivatives {mustBeMember(derivatives, {'casadi', 'fd-central'})} = 'casadi'
     end
     if ~strcmp(solver, 'rtimpc') && ~strcmp(derivatives, 'casadi'), error('Only rtimpc can use fd-central.'), end
@@ -35,6 +35,7 @@ function run_bench(name, solver, derivatives)
             guesses = p.guesses;
             p = set_problem_defaults(p);
         end
+        if strcmp(solver, 'acados'), acados = acados_solver(p, 200); end
         for guess = guesses(:)'
             switch solver
                 case 'rtimpc'
@@ -50,6 +51,8 @@ function run_bench(name, solver, derivatives)
                     [cost, ~, ~, stats] = solve_ipopt(p, guess{1}, struct('max_iter', 200));
                     converged = stats.success;
                     iterations = stats.iter_count;
+                case 'acados'
+                    [cost, iterations, converged] = solve_acados(acados, guess{1});
             end
             if ~converged, verdict = 'did not converge';
             elseif abs(cost - best) > tol, verdict = 'suboptimal';
