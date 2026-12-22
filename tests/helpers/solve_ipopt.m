@@ -1,4 +1,4 @@
-function [cost, X, U] = solve_ipopt(p)
+function [cost, X, U, stats] = solve_ipopt(p, guess, settings)
 % Needs CasADi on the path (casadi.org)
     p = set_problem_defaults(p);
     nx = numel(p.x0);  nu = numel(p.u_min);
@@ -6,11 +6,13 @@ function [cost, X, U] = solve_ipopt(p)
     d = options.IntervalLengths;  % in steps of Ts
     if isempty(d), d = ones(1, p.N); end
     M = numel(d);
+    if nargin < 2, guess = struct('X', p.x_guess, 'U', repmat(p.u_ref, 1, M)); end
+    if nargin < 3, settings.tol = 1e-10; end
     opti = casadi.Opti();
     X = opti.variable(nx, M + 1);
     U = opti.variable(nu, M);
     Y = p.C * X;
-    y_ref = p.y_ref .* ones(1, p.N);  % one column per step
+    y_ref = p.y_ref .* ones(1, p.N);
     opti.subject_to(X(:, 1) == p.x0)
     J = 0;
     for i = 1:M
@@ -39,25 +41,38 @@ function [cost, X, U] = solve_ipopt(p)
     if ~isempty(p.x_end), opti.subject_to(X(:, end) == p.x_end), end
     if ~isempty(p.end_constr), limit(opti, p.end_constr(X(:, end)), p.end_min, p.end_max, Inf, 0); end
     opti.minimize(J)
-    opti.set_initial(X, p.x_guess)
-    opti.set_initial(U, repmat(p.u_ref, 1, M))
-    opti.solver('ipopt', struct('print_time', false), struct('print_level', 0, 'tol', 1e-10, 'bound_relax_factor', 0))
-    solution = opti.solve();
-    cost = solution.value(J);
-    X = solution.value(X);
-    U = reshape(solution.value(U), nu, M);
+    opti.set_initial(X, guess.X)
+    opti.set_initial(U, guess.U)
+    settings.print_level = 0;
+    settings.sb = 'yes';  % "suppress banner"
+    settings.bound_relax_factor = 0;
+    opti.solver('ipopt', struct('print_time', false), settings)
+    try
+        opti.solve();
+    catch e
+        if nargout < 4, rethrow(e), end  % otherwise stats says that it failed
+    end
+    stats = opti.stats();
+    cost = opti.debug.value(J);
+    X = opti.debug.value(X);
+    U = reshape(opti.debug.value(U), nu, M);
 end
 
 function penalty = limit(opti, z, z_min, z_max, L1, L2)
-    slack = zeros(numel(z_min), 2);
+    n = numel(z_min);
+    L1 = L1 .* ones(n, 1);
+    L2 = L2 .* ones(n, 1);
+    slack = cell(n, 1);
     penalty = 0;
-    if isfinite(L1)
-        slack = opti.variable(numel(z_min), 2);
-        opti.subject_to(slack(:) >= 0)
-        penalty = L1 * sum(slack(:)) + L2 * sum(slack(:).^2);
+    for j = 1:n
+        slack{j} = [0, 0];
+        if ~isfinite(L1(j)), continue, end
+        slack{j} = opti.variable(1, 2);
+        opti.subject_to(slack{j}(:) >= 0)
+        penalty = penalty + L1(j) * sum(slack{j}) + L2(j) * sum(slack{j}.^2);
     end
-    for j = find(isfinite(z_min))', opti.subject_to(z(j) >= z_min(j) - slack(j, 1)), end
-    for j = find(isfinite(z_max))', opti.subject_to(z(j) <= z_max(j) + slack(j, 2)), end
+    for j = find(isfinite(z_min))', opti.subject_to(z(j) >= z_min(j) - slack{j}(1)), end
+    for j = find(isfinite(z_max))', opti.subject_to(z(j) <= z_max(j) + slack{j}(2)), end
 end
 
 function x = integrate(opti, f, x, u, Ts, options)
