@@ -8,7 +8,7 @@ Results using acados (v0.6.2) and IPOPT (3.14.11) are included for reference.
 
 | Problem | `rtimpc` | acados | IPOPT |
 |---|---|---|---|
-| Hock-Schittkowski (HS), 116 problems | 99 of 116 | 90 of 116 | 102 of 116 |
+| Hock-Schittkowski (HS), 116 problems | 99 of 116 | 90 of 116 | 104 of 116 |
 | Space Shuttle re-entry, from 5 guesses | 3 of 5 | 0 of 5 | 4 of 5 |
 | Double pendulum swing-up, from 6 guesses | 5 of 6 | 3 of 6 | 4 of 6 |
 | Tethered kite, maximum pull, from 5 guesses | 1 of 5 | 3 of 5 | 5 of 5 |
@@ -37,13 +37,11 @@ At a glance, the HS problems that at least one solver misses (✅ optimal, 🟡 
 | HS24 | ✅ | ❌ | ✅ |
 | HS25 | 🟡 | 🟡 | ✅ |
 | HS30 | 🟡 | ✅ | ✅ |
-| HS32 | ✅ | ✅ | 🟡 |
 | HS44 | ✅ | ❌ | ✅ |
 | HS45 | ✅ | 🟡 | ✅ |
 | HS47 | 🟡 | 🟡 | 🟡 |
-| HS49 | ✅ | ✅ | 🟡 |
 | HS54 | ❌ | ❌ | ✅ |
-| HS55 | 🟡 | 🟡 | ✅ |
+| HS55 | 🟡 | 🟡 | 🟡 |
 | HS57 | 🟡 | 🟡 | 🟡 |
 | HS65 | ✅ | ❌ | ✅ |
 | HS68 | ❌ | ❌ | ✅ |
@@ -59,6 +57,6 @@ At a glance, the HS problems that at least one solver misses (✅ optimal, 🟡 
 | HS105 | 🟡 | 🟡 | ✅ |
 | HS106 | ❌ | ❌ | ✅ |
 | HS108 | ✅ | ✅ | 🟡 |
-| HS109 | ❌ | ❌ | ❌ |
+| HS109 | ❌ | ❌ | ✅ |
 | HS114 | ❌ | ❌ | ✅ |
 | HS119 | ✅ | ❌ | ✅ |
