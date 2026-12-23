@@ -12,6 +12,7 @@ function p = set_problem_defaults(p)
     default.y_ref   = zeros(ny, 1);
     default.u_ref   = zeros(nu, 1);
     default.r       = zeros(nu, 1);
+    default.u_prev  = zeros(nu, 1);
     default.x_min   = -Inf(nx, 1);
     default.x_max   = Inf(nx, 1);
     default.x_constr_penalty_L1 = Inf;  % penalty on breaking x_min, x_max (Inf: hard limits)

@@ -1,0 +1,21 @@
+function p = dompc04()
+    p.name     = 'Polymerisation reactor, most product';
+    p.source   = 'problem taken from do-mpc (examples/industrial_poly), without its uncertain parameters';
+    p.dynamics = @dompc04_dyn;
+    p.Ts       = 50/3600;  % hours
+    p.N        = 20;
+    p.steps    = 100;
+    p.stage_cost = @(x, u) -x(3);  % product
+    p.end_cost = @(x) -x(3);
+    p.R_rate   = diag([0.002/100^2, 0.004, 0.002]);
+    p.u_min    = [0; 333.15; 333.15];
+    p.u_max    = [3e4; 373.15; 373.15];
+    p.x_min    = [0; 0; 26; 361.15; 298; 298; 288; 288; 0; -Inf];
+    p.x_max    = [Inf; Inf; Inf; 365.15; 400; 400; 400; 400; 3e4; 382.15];
+    p.x0       = [10000; 853; 26.5; 363.15; 363.15; 363.15; 308.15; 308.15; 300; 0];
+    p.x0(10)   = p.x0(4) + 950*p.x0(2) / (5*sum(p.x0(1:3)));
+    p.x_guess  = repmat(p.x0, 1, p.N + 1);
+    p.options.Integrator = 'irk';
+    p.options.IRKScheme = 'radau';
+    p.options.IRKStages = 2;
+end

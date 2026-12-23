@@ -1,7 +1,7 @@
 classdef test_multiple_steps < matlab.unittest.TestCase
 % test_multiple_steps  Tests solver accuracy against a known solution (closed-loop run, RTI).
     properties (TestParameter)
-        problem = {'grampc01b'}
+        problem = {'dompc04', 'grampc01b'}
         iterations = struct('RTI', 1)
     end
 
@@ -24,13 +24,15 @@ classdef test_multiple_steps < matlab.unittest.TestCase
             nmpc.Optimisation.SQPMaxIter = iterations;
             guess = {'InitialGuess', struct('X', p.x_guess, 'U', repmat(p.u_ref, 1, p.N))};
             x = p.x0;
+            u_prev = p.u_prev;
             cost = 0;
             for k = 1:p.steps
-                [u, info] = nmpc.step(x, p.y_ref, 'InputReference', p.u_ref, guess{:});
+                [u, info] = nmpc.step(x, p.y_ref, 'InputReference', p.u_ref, 'InputPrevious', u_prev, guess{:});
                 test.assertGreaterThanOrEqual(info.ExitFlag, 0, 'rtimpc failed to solve a step')
                 guess = {};  % from here on, start from the previous plan
-                cost = cost + step_cost(p, x, u);
+                cost = cost + step_cost(p, x, u, u_prev);
                 x = nmpc.simulate(x, u);
+                u_prev = u;
             end
             test.verifyEqual(cost, expected, 'RelTol', test.CostTol, cost_message(cost, expected, test.CostTol))
         end
