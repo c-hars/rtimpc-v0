@@ -5,19 +5,17 @@ function use_exact_derivatives(nmpc, p)
     u = casadi.SX.sym('u', numel(p.u_min));
     exact_hessian = strcmp(nmpc.Optimisation.HessianApproximation, 'exact');
 
-    if p.is_continuous_time  % all steps in one call, as calling CasADi thousands of times is slow
+    if p.is_continuous_time
         options = nmpc.Optimisation;
         if ~strcmp(options.Integrator, 'rk4') || ~isempty(options.IntervalLengths), error('use_exact_derivatives only supports rk4 and equal steps.'), end
         x_next = rk4(p.dynamics, x, u, p.Ts, options.IntegratorSubsteps);
-        [J, H] = derivatives(x_next, x, u);
-        F = casadi.Function('F', {x, u}, {x_next});
-        nmpc.Model.IntervalFcn = @(X, U, d) all_steps(F, J, X, U);
-        if exact_hessian, nmpc.Hessian.IntervalFcn = @(X, U, d, W) pages(numeric(H, X, U, W), size(X, 2)); end
     else
-        [J, H] = derivatives(p.dynamics(x, u), x, u);
-        nmpc.Jacobian.StateFcn = @(x, u) numeric(J, x, u);
-        if exact_hessian, nmpc.Hessian.StateFcn = @(x, u, w) numeric(H, x, u, w); end
+        x_next = p.dynamics(x, u);
     end
+    [J, H] = derivatives(x_next, x, u);
+    F = casadi.Function('F', {x, u}, {x_next});
+    nmpc.Model.IntervalFcn = @(X, U, d) all_steps(F, J, X, U);
+    if exact_hessian, nmpc.Hessian.IntervalFcn = @(X, U, d, W) pages(numeric(H, X, U, W), size(X, 2)); end
 
     if ~isempty(p.stage_cost)
         stage_cost = with_derivatives(p.stage_cost(x, u), {x, u});
