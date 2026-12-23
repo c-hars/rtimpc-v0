@@ -4,14 +4,14 @@
 
 Results using acados (v0.6.2), IPOPT (3.14.11) and MATLAB's `fmincon` are included for reference.
 
-`rtimpc` results are from commit 4b7e4b3 (December 2026).
+`rtimpc` results are from commit 9227f9e (December 2026).
 
 | Problem | `rtimpc` | acados | IPOPT | `fmincon` |
 |---|---|---|---|---|
 | Hock-Schittkowski (HS), 116 problems | 100 of 116 | 91 of 116 | 106 of 116 | 101 of 116 |
-| Space Shuttle re-entry, from 5 guesses | 3 of 5 | 0 of 5 | 4 of 5 | 0 of 5 |
+| Space Shuttle re-entry, from 5 guesses | 1 of 5 | 0 of 5 | 4 of 5 | 0 of 5 |
 | Double pendulum swing-up, from 6 guesses | 5 of 6 | 3 of 6 | 4 of 6 | 4 of 6 |
-| Tethered kite, maximum pull, from 5 guesses | 1 of 5 | 3 of 5 | 5 of 5 | 1 of 5 |
+| Tethered kite, maximum pull, from 5 guesses | 0 of 5 | 3 of 5 | 5 of 5 | 1 of 5 |
 
 > Benchmarking can be rerun, or results reproduced, via:
 > - `run_bench`, for rtimpc,
