@@ -29,9 +29,9 @@ Each solver is provided with exact derivatives via CasADi, starts from the same 
 
 | Result | `rtimpc` | acados | IPOPT | `fmincon` |
 |---|---|---|---|---|
-| ✅ optimal | 100 | 91 | 106 | 101 |
-| 🟢 optimal but not reported as converged | 3 | 7 | 0 | 0 |
-| 🟡 converged to another solution | 8 | 8 | 10 | 12 |
+| ✅ converged, optimal | 100 | 91 | 106 | 101 |
+| 🟡 converged, suboptimal | 8 | 8 | 10 | 12 |
+| 🟠 did not converge, optimal | 3 | 7 | 0 | 0 |
 | ❌ did not converge | 5 | 10 | 0 | 3 |
 
 At a glance, the HS problems that at least one solver misses:
@@ -39,26 +39,26 @@ At a glance, the HS problems that at least one solver misses:
 | Problem | `rtimpc` | acados | IPOPT | `fmincon` |
 |---|---|---|---|---|
 | HS2 | 🟡 | 🟡 | 🟡 | 🟡 |
-| HS13 | 🟢 | ❌ | 🟡 | ✅ |
+| HS13 | 🟠 | ❌ | 🟡 | ✅ |
 | HS16 | 🟡 | 🟡 | 🟡 | 🟡 |
 | HS20 | 🟡 | 🟡 | 🟡 | 🟡 |
-| HS24 | ✅ | 🟢 | ✅ | ✅ |
+| HS24 | ✅ | 🟠 | ✅ | ✅ |
 | HS25 | 🟡 | 🟡 | ✅ | ✅ |
-| HS44 | ✅ | 🟢 | ✅ | ✅ |
+| HS44 | ✅ | 🟠 | ✅ | ✅ |
 | HS47 | 🟡 | 🟡 | 🟡 | 🟡 |
 | HS54 | ❌ | ❌ | ✅ | ✅ |
 | HS55 | 🟡 | 🟡 | 🟡 | ✅ |
 | HS57 | 🟡 | 🟡 | 🟡 | 🟡 |
 | HS59 | ✅ | ✅ | ✅ | 🟡 |
 | HS65 | ✅ | ❌ | ✅ | ✅ |
-| HS68 | 🟢 | 🟢 | ✅ | ✅ |
+| HS68 | 🟠 | 🟠 | ✅ | ✅ |
 | HS70 | ❌ | ❌ | 🟡 | 🟡 |
 | HS74 | ✅ | ❌ | ✅ | ✅ |
 | HS75 | ✅ | ❌ | ✅ | ✅ |
-| HS88 | ✅ | 🟢 | ✅ | ✅ |
-| HS89 | ✅ | 🟢 | ✅ | ✅ |
+| HS88 | ✅ | 🟠 | ✅ | ✅ |
+| HS89 | ✅ | 🟠 | ✅ | ✅ |
 | HS92 | ❌ | ❌ | ✅ | ✅ |
-| HS95 | ✅ | 🟢 | ✅ | 🟡 |
+| HS95 | ✅ | 🟠 | ✅ | 🟡 |
 | HS96 | ✅ | ✅ | ✅ | 🟡 |
 | HS97 | ✅ | ✅ | 🟡 | 🟡 |
 | HS98 | ✅ | ✅ | ✅ | 🟡 |
@@ -68,5 +68,5 @@ At a glance, the HS problems that at least one solver misses:
 | HS106 | ❌ | ❌ | ✅ | ✅ |
 | HS108 | ✅ | ✅ | 🟡 | 🟡 |
 | HS109 | ❌ | ❌ | ✅ | ❌ |
-| HS114 | 🟢 | 🟢 | ✅ | ✅ |
+| HS114 | 🟠 | 🟠 | ✅ | ✅ |
 | HS119 | ✅ | ❌ | ✅ | ✅ |
