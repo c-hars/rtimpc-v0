@@ -3,7 +3,7 @@ function solver = acados_solver(p, max_iter)
 % Needs a C compiler, and acados's MATLAB interface and CasADi on the path
     p = set_problem_defaults(p);
     options = controller(p).Optimisation;
-    if any([p.Qy(:); p.Qyf(:); p.R(:); p.r(:)]) || ~isempty(p.x_end) || ~isempty(options.IntervalLengths) || ~strcmp(options.Integrator, 'rk4')
+    if any([p.Qy(:); p.Qyf(:); p.r(:)]) || ~isempty(options.IntervalLengths) || ~strcmp(options.Integrator, 'rk4')
         error('acados_solver only supports what the problems in bench/ use.')
     end
     nx = numel(p.x0);  nu = numel(p.u_min);  N = p.N;
@@ -13,7 +13,7 @@ function solver = acados_solver(p, max_iter)
 
     if p.is_continuous_time, x_next = rk4(p.dynamics, x, u, p.Ts, options.IntegratorSubsteps);
     else, x_next = p.dynamics(x, u); end
-    stage_cost = (u - u_prev)' * p.R_rate * (u - u_prev);
+    stage_cost = (u - p.u_ref)' * p.R * (u - p.u_ref) + (u - u_prev)' * p.R_rate * (u - u_prev);
     if ~isempty(p.stage_cost), stage_cost = stage_cost + p.stage_cost(x, u); end
     end_cost = casadi.SX(0);
     if ~isempty(p.end_cost), end_cost = p.end_cost(x); end
@@ -37,6 +37,7 @@ function solver = acados_solver(p, max_iter)
     [c.idxbu, c.lbu, c.ubu] = bounds(p.u_min, p.u_max);
     [c.idxbx, c.lbx, c.ubx] = bounds(p.x_min(:, 1), p.x_max(:, 1));
     [c.idxbx_e, c.lbx_e, c.ubx_e] = bounds(p.x_min(:, end), p.x_max(:, end));
+    if ~isempty(p.x_end), [c.idxbx_e, c.lbx_e, c.ubx_e] = bounds(p.x_end, p.x_end); end
     if ~isempty(p.path_constr)
         ocp.model.con_h_expr = p.path_constr(x, u);
         c.lh = finite(p.path_min);
