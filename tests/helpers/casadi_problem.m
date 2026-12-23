@@ -12,12 +12,15 @@ function [opti, X, U] = casadi_problem(p, guess)
     U = opti.variable(nu, M);
     Y = p.C * X;
     y_ref = p.y_ref .* ones(1, p.N);
+    x_L2 = p.x_constr_penalty_L2 .* ones(nx, p.N);
     opti.subject_to(X(:, 1) == p.x0)
     J = 0;
     for i = 1:M
         k = sum(d(1:i));  % steps from now to the end of this interval
-        if p.is_continuous_time, x_next = integrate(opti, p.dynamics, X(:, i), U(:, i), d(i) * p.Ts, options);
-        else, x_next = p.dynamics(X(:, i), U(:, i)); end
+        f = p.dynamics;
+        if ~isempty(p.parameters), f = @(x, u) p.dynamics(x, u, p.parameters(:, k - d(i) + 1)); end
+        if p.is_continuous_time, x_next = integrate(opti, f, X(:, i), U(:, i), d(i) * p.Ts, options);
+        else, x_next = f(X(:, i), U(:, i)); end
         opti.subject_to(X(:, i+1) == x_next)
         opti.subject_to(U(:, i) >= p.u_min)
         opti.subject_to(U(:, i) <= p.u_max)
@@ -30,7 +33,7 @@ function [opti, X, U] = casadi_problem(p, guess)
         if i > 1, u_change = U(:, i) - U(:, i-1); end
         J = J + u_change' * p.R_rate * u_change;
         if ~isempty(p.stage_cost), J = J + d(i) * p.stage_cost(X(:, i), U(:, i)); end
-        J = J + d(i) * limit(opti, X(:, i+1), p.x_min(:, k), p.x_max(:, k), p.x_constr_penalty_L1, p.x_constr_penalty_L2);
+        J = J + d(i) * limit(opti, X(:, i+1), p.x_min(:, k), p.x_max(:, k), p.x_constr_penalty_L1, x_L2(:, k));
         if i < M && ~isempty(p.path_constr)
             h = p.path_constr(X(:, i+1), U(:, i+1));
             J = J + d(i) * limit(opti, h, p.path_min, p.path_max, p.path_constr_penalty_L1, p.path_constr_penalty_L2);
@@ -38,7 +41,7 @@ function [opti, X, U] = casadi_problem(p, guess)
     end
     if ~isempty(p.end_cost), J = J + p.end_cost(X(:, end)); end
     if ~isempty(p.x_end), opti.subject_to(X(:, end) == p.x_end), end
-    if ~isempty(p.end_constr), limit(opti, p.end_constr(X(:, end)), p.end_min, p.end_max, Inf, 0); end
+    if ~isempty(p.end_constr), J = J + limit(opti, p.end_constr(X(:, end)), p.end_min, p.end_max, p.end_constr_penalty_L1, p.end_constr_penalty_L2); end
     opti.minimize(J)
     opti.set_initial(X, guess.X)
     opti.set_initial(U, guess.U)
