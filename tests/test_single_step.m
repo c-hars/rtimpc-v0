@@ -5,7 +5,7 @@ classdef test_single_step < matlab.unittest.TestCase
     end
 
     properties (Constant)
-        CostTol = 1e-4     % relative, 0.01%
+        CostTol = 1e-5     % relative, 0.001%
         MaxIter = 100      % SQP iterations allowed to converge
     end
 
