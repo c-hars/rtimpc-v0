@@ -27,7 +27,14 @@ Each solver is provided with exact derivatives via CasADi, starts from the same 
 
 ### Hock-Schittkowski problems
 
-At a glance, the HS problems that at least one solver misses (✅ optimal, 🟢 optimal but not reported as converged, 🟡 converged to another solution, ❌ did not converge):
+| Result | `rtimpc` | acados | IPOPT | `fmincon` |
+|---|---|---|---|---|
+| ✅ optimal | 100 | 91 | 106 | 101 |
+| 🟢 optimal but not reported as converged | 3 | 7 | 0 | 0 |
+| 🟡 converged to another solution | 8 | 8 | 10 | 12 |
+| ❌ did not converge | 5 | 10 | 0 | 3 |
+
+At a glance, the HS problems that at least one solver misses:
 
 | Problem | `rtimpc` | acados | IPOPT | `fmincon` |
 |---|---|---|---|---|
