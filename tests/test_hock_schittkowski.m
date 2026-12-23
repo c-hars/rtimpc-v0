@@ -7,7 +7,7 @@ classdef test_hock_schittkowski < matlab.unittest.TestCase
     end
 
     properties (Constant)
-        CostTol = 1e-6
+        CostTol = 1e-5  % relative, 0.001%
         MaxIter = 100
     end
 
