@@ -14,6 +14,7 @@ function run_bench(name, solver, derivatives)
     root = fileparts(tests);
     addpath(root, fullfile(root, 'qp'), fullfile(tests, 'helpers'), genpath(fullfile(tests, 'problems')))
     before = warning('off', 'MATLAB:illConditionedMatrix');  % from trial steps that are too long, which are then rejected
+    before(2) = warning('off', 'MATLAB:nearlySingularMatrix');  % from fmincon's own linear solves
     restore = onCleanup(@() warning(before));
     hs_files = dir(fullfile(tests, 'problems', 'hock_schittkowski', '*.m'));
     hs_problems = erase({hs_files.name}, '.m');
@@ -64,6 +65,7 @@ function run_bench(name, solver, derivatives)
             fprintf('%s\n', row)
             results(end+1) = struct('group', group, 'verdict', verdict, 'row', row);
         end
+        if strcmp(solver, 'acados'), [~] = evalc('clear acados'); end  % otherwise prints 'delete template... done.'
     end
 
     for group = {'Hock-Schittkowski', 'Others'}
