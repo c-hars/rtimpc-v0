@@ -3,6 +3,7 @@ function p = set_problem_defaults(p)
     if ~isfield(p, 'C'), p.C = eye(nx); end  % outputs y = C x
     ny = size(p.C, 1);
     default.is_continuous_time = true;  % true: dynamics give dx/dt and are integrated, false: dynamics are discrete and give the next state directly
+    default.algebraic = [];  % g(x, z, u) = 0, which gives z in dynamics(x, z, u)
     default.Qy      = zeros(ny);
     default.Qyf     = zeros(ny);
     default.R       = zeros(nu);
@@ -22,6 +23,7 @@ function p = set_problem_defaults(p)
     default.path_constr = [];  % h(x, u), kept within path_min and path_max
     default.path_constr_penalty_L1 = Inf;
     default.path_constr_penalty_L2 = 0;
+    default.start_constr = [];  % path_constr skips the first step, this covers it
     default.x_end   = [];
     default.end_constr = [];
     default.end_constr_penalty_L1 = Inf;
