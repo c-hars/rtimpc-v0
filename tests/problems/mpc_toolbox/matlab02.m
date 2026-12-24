@@ -1,5 +1,6 @@
 function p = matlab02()
     p.name     = 'Truck and trailer, reverse parking';
+    p.short_name = 'truck and trailer';
     p.source   = 'problem taken from MPC Toolbox (Truck and Trailer Automatic Parking Using Multistage Nonlinear MPC), with RK4 instead of the trapezoidal rule';
     p.dynamics = @matlab02_dyn;
     p.Ts       = 0.5;

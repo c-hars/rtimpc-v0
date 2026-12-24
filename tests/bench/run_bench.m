@@ -37,41 +37,44 @@ function run_bench(name, solver, derivatives)
         end
         if startsWith(problem{1}, 'hs')
             group = 'Hock-Schittkowski';
-            label = sprintf('%-5s', p.name);
+            label = p.name;
             guesses = {struct('X', [p.start, p.start], 'U', p.start)};
             p = nlp_to_ocp(p);
         else
             group = 'Others';
-            label = sprintf('%-41s', p.name);
+            label = [problem{1}, ' (', p.short_name, ')'];
             guesses = p.guesses;
             p = set_problem_defaults(p);
         end
         if strcmp(solver, 'acados'), acados = acados_solver(p, 200); end
-        for guess = guesses(:)'
+        for i = 1:numel(guesses)
+            guess = guesses{i};
             switch solver
                 case 'rtimpc'
                     nmpc = controller(p);
                     if strcmp(derivatives, 'casadi'), use_exact_derivatives(nmpc, p), end
                     nmpc.Optimisation.FirstStepSQPMaxIter = 200;
                     nmpc.Optimisation.ComputeCost = true;
-                    [~, info] = nmpc.step(p.x0, p.y_ref, 'InitialGuess', guess{1});
+                    [~, info] = nmpc.step(p.x0, p.y_ref, 'InitialGuess', guess);
                     converged = info.ExitFlag == 1;
                     cost = info.Cost;
                     iterations = info.SQPIterations;
                 case 'ipopt'
-                    [cost, ~, ~, stats] = solve_ipopt(p, guess{1}, struct('max_iter', 200));
+                    [cost, ~, ~, stats] = solve_ipopt(p, guess, struct('max_iter', 200));
                     converged = stats.success;
                     iterations = stats.iter_count;
                 case 'acados'
-                    [cost, iterations, converged] = solve_acados(acados, guess{1});
+                    [cost, iterations, converged] = solve_acados(acados, guess);
                 case 'fmincon'
-                    [cost, iterations, converged] = solve_fmincon(p, guess{1}, 200);
+                    [cost, iterations, converged] = solve_fmincon(p, guess, 200);
             end
             if ~converged, verdict = 'did not converge';
             elseif cost < lowest || cost > highest, verdict = 'suboptimal';
             else, verdict = good;
             end
-            row = sprintf('%s   %-17s cost %-12.7g %s %3d iterations', label, verdict, cost, target, iterations);
+            run = '';
+            if numel(guesses) > 1, run = sprintf(' %d/%d', i, numel(guesses)); end
+            row = sprintf('%-32s   %-17s cost %-12.7g %s %3d iterations', [label, run], verdict, cost, target, iterations);
             fprintf('%s\n', row)
             results(end+1) = struct('group', group, 'verdict', verdict, 'row', row);
         end

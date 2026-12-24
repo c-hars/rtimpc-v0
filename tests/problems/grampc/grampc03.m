@@ -1,5 +1,6 @@
 function p = grampc03()
     p.name     = 'Two robot arms carrying an object';
+    p.short_name = 'two robot arms';
     p.source   = 'problem taken from GRAMPC (examples/Robot)';
     p.dynamics = @(x, u) u;
     p.N        = 19;

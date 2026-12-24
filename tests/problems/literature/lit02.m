@@ -1,6 +1,7 @@
 function p = lit02()
     deg        = pi/180;
     p.name     = 'Space Shuttle re-entry';
+    p.short_name = 'space shuttle';
     p.source   = 'Betts (2010), "Practical Methods for Optimal Control and Estimation ...", via JuMP (space shuttle tutorial)';
     p.dynamics = @lit02_dyn;
     p.N        = 100;
