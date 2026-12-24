@@ -1,7 +1,7 @@
 classdef test_single_step < matlab.unittest.TestCase
 % test_single_step  Tests solver accuracy against a known solution (single solve, to convergence).
     properties (TestParameter)
-        problem = {'acados01', 'acados02', 'acados03', 'acados04', 'acados05', 'acados06a', 'acados06b', 'acados07', 'acados08', 'dompc01', 'grampc01a', 'grampc02', 'lit01', 'lit03', 'lit04', 'matlab01', 'matmpc01', 'rockit01'}
+        problem = {'acados01', 'acados02', 'acados03', 'acados04', 'acados05', 'acados06a', 'acados06b', 'acados07', 'acados08', 'dompc01', 'grampc01a', 'grampc02', 'lit01', 'lit03', 'lit04', 'matlab01', 'matmpc01', 'mpctools02', 'rockit01'}
     end
 
     properties (Constant)
@@ -24,7 +24,7 @@ classdef test_single_step < matlab.unittest.TestCase
             nmpc.Optimisation.FirstStepSQPMaxIter = test.MaxIter;
             nmpc.Optimisation.ComputeCost = true;
             guess = struct('X', p.x_guess, 'U', repmat(p.u_ref, 1, size(p.x_guess, 2) - 1));
-            [~, info] = nmpc.step(p.x0, p.y_ref, 'InitialGuess', guess, 'InputReference', p.u_ref);
+            [~, info] = nmpc.step(p.x0, p.y_ref, 'InitialGuess', guess, 'InputReference', p.u_ref, 'InputPrevious', p.u_prev);
             test.verifyEqual(info.ExitFlag, 1, 'rtimpc did not converge')
             test.verifyEqual(info.Cost, cost, 'RelTol', test.CostTol, cost_message(info.Cost, cost, test.CostTol))
         end

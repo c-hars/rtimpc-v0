@@ -32,6 +32,7 @@ function [opti, X, U] = casadi_problem(p, guess)
         u_change = U(:, i) - p.u_prev;
         if i > 1, u_change = U(:, i) - U(:, i-1); end
         J = J + u_change' * p.R_rate * u_change;
+        limit(opti, u_change, p.rate_min, p.rate_max, Inf, 0);
         if ~isempty(p.stage_cost), J = J + d(i) * p.stage_cost(X(:, i), U(:, i)); end
         J = J + d(i) * limit(opti, X(:, i+1), p.x_min(:, k), p.x_max(:, k), p.x_constr_penalty_L1, x_L2(:, k));
         if i < M && ~isempty(p.path_constr)
