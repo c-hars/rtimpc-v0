@@ -18,13 +18,23 @@ function run_bench(name, solver, derivatives)
     restore = onCleanup(@() warning(before));
     hs_files = dir(fullfile(tests, 'problems', 'hock_schittkowski', '*.m'));
     hs_problems = erase({hs_files.name}, '.m');
-    problems = [hs_problems, {'lit02', 'dompc02', 'dompc03', 'grampc03', 'lit05', 'lit06'}];
+    problems = [hs_problems, {'lit02', 'dompc02', 'dompc03', 'grampc03', 'lit05', 'lit06', 'matlab02'}];
     results = struct('group', {}, 'verdict', {}, 'row', {});
     for problem = problems(startsWith(problems, name))
         p = feval(problem{1});
-        best = p.f_best;
-        tol = 1e-5 * abs(best);
-        if best == 0, tol = 1e-5; end
+        if isfield(p, 'f_limit')  % for problems with many local solutions: any up to this cost counts
+            lowest = -Inf;
+            highest = p.f_limit;
+            good = 'optimal enough';
+            target = sprintf('limit %-17.7g', p.f_limit);
+        else
+            tol = 1e-5 * abs(p.f_best);
+            if p.f_best == 0, tol = 1e-5; end
+            lowest = p.f_best - tol;
+            highest = p.f_best + tol;
+            good = 'optimal';
+            target = sprintf('best known %-12.7g', p.f_best);
+        end
         if startsWith(problem{1}, 'hs')
             group = 'Hock-Schittkowski';
             label = sprintf('%-5s', p.name);
@@ -58,10 +68,10 @@ function run_bench(name, solver, derivatives)
                     [cost, iterations, converged] = solve_fmincon(p, guess{1}, 200);
             end
             if ~converged, verdict = 'did not converge';
-            elseif abs(cost - best) > tol, verdict = 'suboptimal';
-            else, verdict = 'optimal';
+            elseif cost < lowest || cost > highest, verdict = 'suboptimal';
+            else, verdict = good;
             end
-            row = sprintf('%s   %-17s cost %-12.7g best known %-12.7g %3d iterations', label, verdict, cost, best, iterations);
+            row = sprintf('%s   %-17s cost %-12.7g %s %3d iterations', label, verdict, cost, target, iterations);
             fprintf('%s\n', row)
             results(end+1) = struct('group', group, 'verdict', verdict, 'row', row);
         end
@@ -72,9 +82,9 @@ function run_bench(name, solver, derivatives)
         in_group = results(strcmp({results.group}, group{1}));
         if isempty(in_group), continue, end
         verdicts = {in_group.verdict};
-        optimal = strcmp(verdicts, 'optimal');
-        fprintf('\n--- %s: %d/%d (%d optimal, %d suboptimal, %d did not converge) ---\n', group{1}, nnz(optimal), numel(optimal), ...
-            nnz(optimal), nnz(strcmp(verdicts, 'suboptimal')), nnz(strcmp(verdicts, 'did not converge')))
-        for miss = in_group(~optimal), fprintf('%s\n', miss.row), end
+        passed = ismember(verdicts, {'optimal', 'optimal enough'});
+        fprintf('\n--- %s: %d/%d (%d suboptimal, %d did not converge) ---\n', group{1}, nnz(passed), numel(passed), ...
+            nnz(strcmp(verdicts, 'suboptimal')), nnz(strcmp(verdicts, 'did not converge')))
+        for miss = in_group(~passed), fprintf('%s\n', miss.row), end
     end
 end
