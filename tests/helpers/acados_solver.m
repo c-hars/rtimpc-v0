@@ -3,7 +3,7 @@ function solver = acados_solver(p, max_iter)
 % Needs a C compiler, and acados's MATLAB interface and CasADi on the path
     p = set_problem_defaults(p);
     options = controller(p).Optimisation;
-    if any([p.Qy(:); p.Qyf(:); p.r(:)]) || any(isfinite([p.rate_min; p.rate_max])) || ~isempty(options.IntervalLengths) || ~strcmp(options.Integrator, 'rk4')
+    if any([p.Qy(:); p.Qyf(:); p.r(:)]) || any(isfinite([p.rate_min; p.rate_max])) || ~isempty(p.start_constr) || ~isempty(options.IntervalLengths) || ~strcmp(options.Integrator, 'rk4')
         error('acados_solver only supports what the problems in bench/ use.')
     end
     nx = numel(p.x0);  nu = numel(p.u_min);  N = p.N;

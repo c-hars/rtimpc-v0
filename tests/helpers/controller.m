@@ -4,6 +4,7 @@ function nmpc = controller(p)
     nmpc.Ts = p.Ts;
     nmpc.PredictionHorizon = p.N;
     nmpc.Model.StateFcn = p.dynamics;
+    if ~isempty(p.algebraic), [nmpc.Model.StateFcn, nmpc.Jacobian.StateFcn] = rtimpc.dae_reduce(p.dynamics, p.algebraic, p.z_guess); end
     nmpc.Model.IsContinuousTime = p.is_continuous_time;
     nmpc.Model.OutputFcn = @(x, u) p.C * x;
     nmpc.Jacobian.OutputFcn = @(x, u) p.C;
@@ -31,6 +32,12 @@ function nmpc = controller(p)
         nmpc.Constraints.PathConstraintMax = p.path_max;
         nmpc.Constraints.PathConstraintPenaltyL1 = p.path_constr_penalty_L1;
         nmpc.Constraints.PathConstraintPenaltyL2 = p.path_constr_penalty_L2;
+    end
+    if ~isempty(p.start_constr)
+        nmpc.Model.InitialConstraintFcn = p.start_constr;
+        nmpc.Constraints.InitialConstraintMin = p.start_min;
+        nmpc.Constraints.InitialConstraintMax = p.start_max;
+        nmpc.Constraints.InitialConstraintPenaltyL1 = Inf;
     end
     if ~isempty(p.x_end)
         nmpc.Model.TerminalConstraintFcn = @(x) x - p.x_end;

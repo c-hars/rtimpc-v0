@@ -1,0 +1,30 @@
+function p = acados10()
+    p.name     = 'Reluctance motor current control';
+    p.source   = 'problem taken from acados (examples/acados_python/rsm_example), first step only';
+    p.dynamics = @acados10_dyn;
+    p.algebraic = @(x, z, u) x - acados10_flux(z);  % = 0, gives the currents z
+    p.z_guess  = [0; 0];
+    p.Ts       = 0.0008;
+    p.N        = 2;
+    current    = [-20; 20];  % target
+    speed      = 300;
+    p.y_ref    = acados10_flux(current);
+    p.u_ref    = 0.4 * current + speed * [-p.y_ref(2); p.y_ref(1)];  % holds the target
+    p.Qy       = p.Ts * 5e2 * eye(2);
+    p.Qyf      = 1e-3 * eye(2);
+    p.R        = p.Ts * 1e-4 * eye(2);
+    radius     = 2/3 * 580 * sqrt(3)/2;  % voltage limit. acados's hexagon is left out, as the circle is inside it
+    p.u_min    = [-Inf; -radius];
+    p.u_max    = [Inf; radius];
+    p.path_constr = @(x, u) u(1)^2 + u(2)^2;
+    p.path_min = -Inf;
+    p.path_max = (1 - 1e-3) * radius^2;
+    p.start_constr = p.path_constr;
+    p.start_min = p.path_min;
+    p.start_max = p.path_max;
+    p.x0       = [0; 0];
+    p.x_guess  = zeros(2, p.N + 1);
+    p.options.Integrator = 'irk';
+    p.options.IRKScheme = 'gauss-legendre';
+    p.options.IRKStages = 2;
+end

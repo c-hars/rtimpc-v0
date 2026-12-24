@@ -18,6 +18,7 @@ function [opti, X, U] = casadi_problem(p, guess)
     for i = 1:M
         k = sum(d(1:i));  % steps from now to the end of this interval
         f = p.dynamics;
+        if ~isempty(p.algebraic), f = @(x, u) p.dynamics(x, algebraic_variables(opti, p, x, u), u); end
         if ~isempty(p.parameters), f = @(x, u) p.dynamics(x, u, p.parameters(:, k - d(i) + 1)); end
         if p.is_continuous_time, x_next = integrate(opti, f, X(:, i), U(:, i), d(i) * p.Ts, options);
         else, x_next = f(X(:, i), U(:, i)); end
@@ -41,6 +42,7 @@ function [opti, X, U] = casadi_problem(p, guess)
         end
     end
     if ~isempty(p.end_cost), J = J + p.end_cost(X(:, end)); end
+    if ~isempty(p.start_constr), J = J + limit(opti, p.start_constr(X(:, 1), U(:, 1)), p.start_min, p.start_max, Inf, 0); end
     if ~isempty(p.x_end), opti.subject_to(X(:, end) == p.x_end), end
     if ~isempty(p.end_constr), J = J + limit(opti, p.end_constr(X(:, end)), p.end_min, p.end_max, p.end_constr_penalty_L1, p.end_constr_penalty_L2); end
     opti.minimize(J)
@@ -65,6 +67,12 @@ function penalty = limit(opti, z, z_min, z_max, L1, L2)
     for j = find(fixed)', opti.subject_to(z(j) == z_min(j)), end
     for j = find(isfinite(z_min) & ~fixed)', opti.subject_to(z(j) >= z_min(j) - slack{j}(1)), end
     for j = find(isfinite(z_max) & ~fixed)', opti.subject_to(z(j) <= z_max(j) + slack{j}(2)), end
+end
+
+function z = algebraic_variables(opti, p, x, u)
+    z = opti.variable(numel(p.z_guess));
+    opti.set_initial(z, p.z_guess)
+    opti.subject_to(p.algebraic(x, z, u) == 0)
 end
 
 function x = integrate(opti, f, x, u, Ts, options)
