@@ -1,5 +1,6 @@
 function p = dompc02()
     p.name     = 'Double pendulum swing-up past an obstacle';
+    p.short_name = 'double pendulum';
     p.source   = 'problem taken from do-mpc (examples/double_inverted_pendulum), with RK4 instead of collocation';
     p.dynamics = @dompc02_dyn;
     p.Ts       = 0.04;

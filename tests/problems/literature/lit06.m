@@ -1,5 +1,6 @@
 function p = lit06()
     p.name     = 'Goddard rocket, maximum height';
+    p.short_name = 'goddard rocket';
     p.source   = 'Dolan, Moré & Munson (2004), "Benchmarking optimization software with COPS 3.0", with RK4 instead of the trapezoidal rule';
     p.dynamics = @lit06_dyn;
     p.is_continuous_time = false;

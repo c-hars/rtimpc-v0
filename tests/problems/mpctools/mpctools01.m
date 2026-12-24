@@ -1,5 +1,6 @@
 function p = mpctools01()
     p.name     = 'Ball through a maze of holes';
+    p.short_name = 'ball maze';
     p.source   = 'problem taken from MPCTools (ballmaze.py)';
     p.dynamics = @(x, u) [x(3:4); u];  % x = [position; velocity]
     p.Ts       = 0.05;

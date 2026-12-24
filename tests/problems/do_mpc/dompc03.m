@@ -1,5 +1,6 @@
 function p = dompc03()
     p.name     = 'Tethered kite, maximum pull';
+    p.short_name = 'tethered kite';
     p.source   = 'problem taken from do-mpc (examples/kite), with RK4 instead of collocation';
     p.dynamics = @dompc03_dyn;
     p.Ts       = 0.15;

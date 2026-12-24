@@ -1,5 +1,6 @@
 function p = lit05()
     p.name     = 'Hang glider, maximum distance';
+    p.short_name = 'hang glider';
     p.source   = 'Dolan, Moré & Munson (2004), "Benchmarking optimization software with COPS 3.0", with RK4 instead of the trapezoidal rule';
     p.dynamics = @lit05_dyn;
     p.is_continuous_time = false;
