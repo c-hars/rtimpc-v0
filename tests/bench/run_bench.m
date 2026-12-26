@@ -18,7 +18,7 @@ function run_bench(name, solver, derivatives)
     restore = onCleanup(@() warning(before));
     hs_files = dir(fullfile(tests, 'problems', 'hock_schittkowski', '*.m'));
     hs_problems = erase({hs_files.name}, '.m');
-    problems = [hs_problems, {'lit02', 'dompc02', 'dompc03', 'grampc03', 'lit05', 'lit06', 'matlab02', 'mpctools01'}];
+    problems = [hs_problems, {'lit02', 'dompc02', 'dompc03', 'grampc03', 'lit05', 'lit06', 'lit11', 'matlab02', 'mpctools01'}];
     results = struct('group', {}, 'verdict', {}, 'row', {});
     for problem = problems(startsWith(problems, name))
         p = feval(problem{1});
@@ -45,6 +45,10 @@ function run_bench(name, solver, derivatives)
             label = [problem{1}, ' (', p.short_name, ')'];
             guesses = p.guesses;
             p = set_problem_defaults(p);
+        end
+        if strcmp(solver, 'acados') && strcmp(problem{1}, 'lit11')
+            fprintf('%s   skipped: acados can''t build it yet (gcc runs out of memory)\n', label)
+            continue
         end
         if strcmp(solver, 'acados'), acados = acados_solver(p, 200); end
         for i = 1:numel(guesses)
