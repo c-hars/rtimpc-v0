@@ -18,7 +18,7 @@ function run_bench(name, solver, derivatives)
     restore = onCleanup(@() warning(before));
     hs_files = dir(fullfile(tests, 'problems', 'hock_schittkowski', '*.m'));
     hs_problems = erase({hs_files.name}, '.m');
-    problems = [hs_problems, {'lit02', 'dompc02', 'dompc03', 'grampc03', 'lit05', 'lit06', 'lit11', 'matlab02', 'mpctools01'}];
+    problems = [hs_problems, {'lit02', 'dompc02', 'dompc03', 'grampc03', 'lit05', 'lit06', 'lit11', 'lit12', 'matlab02', 'mpctools01'}];
     results = struct('group', {}, 'verdict', {}, 'row', {});
     for problem = problems(startsWith(problems, name))
         p = feval(problem{1});
