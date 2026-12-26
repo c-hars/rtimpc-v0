@@ -4,14 +4,19 @@
 
 Results using acados (v0.6.2), IPOPT (3.14.11) and MATLAB's `fmincon` are included for reference.
 
-`rtimpc` results are from commit 9227f9e (December 2026).
-
 | Problem | `rtimpc` | acados | IPOPT | `fmincon` |
 |---|---|---|---|---|
-| Hock-Schittkowski (HS), 116 problems | 100 of 116 | 91 of 116 | 106 of 116 | 101 of 116 |
-| Space Shuttle re-entry, from 5 guesses | 1 of 5 | 0 of 5 | 4 of 5 | 0 of 5 |
-| Double pendulum swing-up, from 6 guesses | 5 of 6 | 3 of 6 | 4 of 6 | 4 of 6 |
-| Tethered kite, maximum pull, from 5 guesses | 0 of 5 | 3 of 5 | 5 of 5 | 1 of 5 |
+| Hock-Schittkowski (HS) | 100 of 116 | 91 of 116 | 106 of 116 | 101 of 116 |
+| lit02 (space shuttle) | 1 of 5 | 0 of 5 | 4 of 5 | 0 of 5 |
+| dompc02 (double pendulum) | 5 of 6 | 3 of 6 | 4 of 6 | 4 of 6 |
+| dompc03 (tethered kite) | 0 of 5 | 3 of 5 | 5 of 5 | 1 of 5 |
+| grampc03 (two robot arms) | 5 of 5 | 3 of 5 | 5 of 5 | 4 of 5 |
+| lit05 (hang glider) | 3 of 5 | 2 of 5 | 4 of 5 | 2 of 5 |
+| lit06 (goddard rocket) | 4 of 5 | 0 of 5 | 5 of 5 | 0 of 5 |
+| lit11 (supersonic climb) | 5 of 5 | – | 5 of 5 | 5 of 5 |
+| lit12 (mars landing) | 0 of 5 | 0 of 5 | 4 of 5 | 5 of 5 |
+| matlab02 (truck and trailer) | 4 of 5 | 3 of 5 | 4 of 5 | 5 of 5 |
+| mpctools01 (ball maze) | 3 of 5 | 3 of 5 | 1 of 5 | 3 of 5 |
 
 > Benchmarking can be rerun, or results reproduced, via:
 > - `run_bench`, for rtimpc,
@@ -25,7 +30,14 @@ These are difficult nonlinear problems, and some have several solutions. The HS 
 
 Each solver is provided with exact derivatives via CasADi, starts from the same guess, and is allowed 200 iterations. The table shows how often each solver converged (and reported converging) to the optimal solution.
 
-### Hock-Schittkowski problems
+All four solver's settings are largely kept to their defaults.
+
+> The exceptions are a) `rtimpc`'s Hessian approximation (exact or Gauss-Newton) and b) `rtimpc`'s regularisation options. Both are set per-problem (`'mirror'`, `'project'`, `'none'`). The other solvers follow:
+> - acados, the solver whose machinery is closest to `rtimpc`, uses the same Hessian option and the same regularisation, except `PROJECT` whenever `rtimpc` has `'none'`
+>    - This was decided as fairest, despite seemingly breaking parity. Even with `'none'`, `rtimpc` always has some regularisation active due to its inertia correction, which convexifies the QP when needed. acados has no direct equivalent for this config, and without any regularisation its QPs generally fail at a higher rate (than would be fair to compare against).
+> - IPOPT and `fmincon` both use Casadi's exact Hessian throughout, along their default approach to regularisation (inertia correction for IPOPT, a trust-region step for fmincon).
+
+#### Appendix: Hock-Schittkowski problems
 
 | Result | `rtimpc` | acados | IPOPT | `fmincon` |
 |---|---|---|---|---|
