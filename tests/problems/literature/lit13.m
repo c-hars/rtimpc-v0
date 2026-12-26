@@ -1,0 +1,22 @@
+function p = lit13()
+    p.name     = 'Particle steering, minimum time';
+    p.source   = 'Dolan, More & Munson (2004), "Benchmarking optimization software with COPS 3.0", with RK4 instead of the trapezoidal rule';
+    p.dynamics = @lit13_dyn;
+    p.is_continuous_time = false;
+    p.N        = 100;
+    p.Ts       = 1;
+    p.end_cost = @(x) p.N * x(5);
+    p.u_min    = [-pi/2; 0];
+    p.u_max    = [pi/2; Inf];
+    p.path_constr = @(x, u) u(2) - x(5);
+    p.path_min = 0;
+    p.path_max = 0;
+    p.end_constr = @(x) x(2:4);
+    p.end_min  = [5; 45; 0];
+    p.end_max  = p.end_min;
+    p.x0       = zeros(5, 1);
+    s          = linspace(0, 1, p.N + 1);
+    p.x_guess  = [0*s; 5*s; 45*s; 0*s; 0, ones(1, p.N)/p.N];  % COPS's, with a final time of 1
+    p.u_ref    = [0; 1/p.N];  % only the initial guess, as inputs cost nothing
+    p.options.HessianApproximation = 'exact';
+end
