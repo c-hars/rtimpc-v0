@@ -28,7 +28,7 @@ Results using acados (v0.6.2), IPOPT (3.14.11) and MATLAB's `fmincon` are includ
 
 These are difficult nonlinear problems, and some have several solutions. The HS problems are from Hock & Schittkowski (1981), "Test examples for nonlinear programming codes".
 
-Each solver is provided with exact derivatives via CasADi, starts from the same guess, and is allowed 200 iterations. The table shows how often each solver converged (and reported converging) to the optimal solution.
+Each solver is provided with exact derivatives via CasADi (3.6.7), starts from the same guess, and is allowed 200 iterations. The table shows how often each solver converged (and reported converging) to the optimal solution.
 
 All four solver's settings are largely kept to their defaults.
 
